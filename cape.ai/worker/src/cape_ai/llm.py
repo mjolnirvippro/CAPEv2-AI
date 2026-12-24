@@ -13,7 +13,13 @@ import httpx
 from pydantic import ValidationError
 
 from .config import Settings
-from .prompts import build_pass1_messages, build_pass2_messages, build_summary_messages, make_canary
+from .prompts import (
+    build_behavior_summary_messages,
+    build_pass1_messages,
+    build_pass2_messages,
+    build_summary_messages,
+    make_canary,
+)
 from .schemas import LLMDraft
 
 log = logging.getLogger(__name__)
@@ -212,4 +218,13 @@ class LLMClient:
         raw_text, usage, finish_reason = self._retry_loop(messages, json_mode=False)
         if finish_reason == "length":
             log.warning("Summary regeneration hit max_tokens (finish_reason=length)")
+        return _strip_code_fence(raw_text).strip(), usage
+
+    def generate_behavior_summary(self, draft: LLMDraft, evidence: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Dedicated plain-text behavior summary when the draft behavior_summary is missing/malformed."""
+        canary = make_canary()
+        messages = build_behavior_summary_messages(draft.model_dump(mode="json"), evidence, canary=canary)
+        raw_text, usage, finish_reason = self._retry_loop(messages, json_mode=False)
+        if finish_reason == "length":
+            log.warning("Behavior summary regeneration hit max_tokens (finish_reason=length)")
         return _strip_code_fence(raw_text).strip(), usage

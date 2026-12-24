@@ -277,6 +277,17 @@ def test_panel_escapes_untrusted_result_content(tmp_path: Path, monkeypatch: pyt
             {
                 "verdict": {"label": "malicious", "confidence": 0.9, "severity": "high", "rationale": payload},
                 "executive_summary": payload,
+                "behavior_summary": payload,
+                "conclusion": {
+                    "is_malware": True,
+                    "malware_label": "YES",
+                    "verdict": "malicious",
+                    "confidence_percent": 90,
+                    "severity": "high",
+                    "malware_family": payload,
+                    "headline": payload,
+                    "confidence_note": payload,
+                },
                 "behavior_chain": [{"step": 1, "description": payload, "evidence_refs": ["sig:1"]}],
                 "findings": [{"id": "f1", "category": "x", "claim": payload, "evidence_refs": [], "confidence": 0.5}],
                 "iocs": [{"type": "domain", "value": payload, "role": "intrinsic", "source": "x", "confidence": 0.5, "evidence_refs": []}],
@@ -306,6 +317,10 @@ def test_panel_escapes_untrusted_result_content(tmp_path: Path, monkeypatch: pyt
     html = _content(_panel(RequestFactory()))
     assert payload not in html
     assert "&lt;script&gt;" in html
+    assert "Final conclusion" in html
+    assert "Behavior summary" in html
+    assert "Malware: YES" in html
+    assert "AI confidence: 90%" in html
 
 
 def test_apply_webui_script_is_idempotent(tmp_path: Path) -> None:

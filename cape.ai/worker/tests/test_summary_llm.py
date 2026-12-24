@@ -61,3 +61,38 @@ def test_finish_reason_length_is_preserved_in_result(tmp_path: Path) -> None:
     pack = build_evidence_pack(make_report(), 123, "f" * 64)
     result = client.analyze_pass1(pack, "ai_only")
     assert result.finish_reason == "length"
+
+
+def test_generate_behavior_summary_uses_plain_text_call(tmp_path: Path) -> None:
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        captured.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "The sample drops payload files, creates registry Run-key persistence, and contacts a command-and-control domain.",
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 22, "completion_tokens": 19},
+            },
+        )
+
+    client = LLMClient(make_settings(tmp_path), transport=httpx.MockTransport(handler))
+    pack = build_evidence_pack(make_report(), 123, "f" * 64)
+    text, usage = client.generate_behavior_summary(make_draft(), pack)
+    assert text.startswith("The sample drops payload files")
+    assert text.endswith(".")
+    assert usage["prompt_tokens"] == 22
+    assert len(captured) == 1
+    body = captured[0]
+    assert "response_format" not in body
+    assert "behavior summary" in body["messages"][0]["content"].lower()
+    assert "<UNTRUSTED_DRAFT_" in body["messages"][1]["content"]

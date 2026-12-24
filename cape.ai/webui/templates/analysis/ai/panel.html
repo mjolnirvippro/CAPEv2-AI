@@ -138,6 +138,40 @@ No |safe / raw HTML rendering of untrusted evidence or LLM output.
     {% endif %}
 
     {% if analysis %}
+      {% if analysis.conclusion %}
+        <div class="card border-{% if analysis.conclusion.malware_label == 'YES' %}danger{% elif analysis.conclusion.malware_label == 'NO' %}success{% else %}warning{% endif %} mb-3">
+          <div class="card-header">
+            <strong>Final conclusion</strong>
+            <span class="badge bg-dark ms-1">AI draft — analyst must verify</span>
+          </div>
+          <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="badge bg-{% if analysis.conclusion.malware_label == 'YES' %}danger{% elif analysis.conclusion.malware_label == 'NO' %}success{% else %}warning text-dark{% endif %} fs-5">
+                {{ analysis.conclusion.headline }}
+              </span>
+              {% if analysis.conclusion.malware_label == 'YES' %}
+                <span class="badge bg-danger">Malware: YES</span>
+              {% elif analysis.conclusion.malware_label == 'NO' %}
+                <span class="badge bg-success">Malware: NO</span>
+              {% else %}
+                <span class="badge bg-secondary">Malware: UNCONFIRMED</span>
+              {% endif %}
+              <span class="badge bg-dark">severity: {{ analysis.conclusion.severity }}</span>
+              <span class="badge bg-info text-dark">AI confidence: {{ analysis.conclusion.confidence_percent }}%</span>
+              {% if analysis.conclusion.malware_family %}
+                <span class="badge bg-secondary">family: {{ analysis.conclusion.malware_family }}</span>
+              {% endif %}
+            </div>
+            <p class="small text-muted mb-2">{{ analysis.conclusion.confidence_note }}</p>
+            {% if analysis.behavior_summary %}
+              <div class="mb-0">
+                <strong>Behavior summary</strong>
+                <pre class="border rounded p-2 bg-body-tertiary mb-0" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ analysis.behavior_summary }}</pre>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
       <div class="card mb-3">
         <div class="card-header"><strong>Analysis result</strong></div>
         <div class="card-body">
@@ -154,7 +188,7 @@ No |safe / raw HTML rendering of untrusted evidence or LLM output.
           <p class="mb-1"><strong>Verdict rationale:</strong> {{ analysis.verdict.rationale }}</p>
           <div class="mb-2">
             <strong>Executive summary</strong>
-            <pre class="border rounded p-2 bg-body-tertiary mb-0" style="white-space: pre-wrap; word-break: break-word;">{{ analysis.executive_summary }}</pre>
+            <pre class="border rounded p-2 bg-body-tertiary mb-0" style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ analysis.executive_summary }}</pre>
           </div>
 
           {% if analysis.behavior_chain %}

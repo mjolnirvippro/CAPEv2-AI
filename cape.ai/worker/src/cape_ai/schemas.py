@@ -113,6 +113,19 @@ class VerdictInfo(BaseModel):
     rationale: str
 
 
+class ConclusionInfo(BaseModel):
+    """Final analyst-facing conclusion derived from the AI verdict (not a verification)."""
+
+    is_malware: bool | None = None
+    malware_label: Literal["YES", "NO", "UNCONFIRMED"] = "UNCONFIRMED"
+    verdict: VerdictLabel
+    confidence_percent: int = Field(ge=0, le=100)
+    severity: Severity
+    malware_family: str | None = None
+    headline: str
+    confidence_note: str = "AI self-assessed confidence (not a statistical guarantee); analyst must verify."
+
+
 class BehaviorStep(BaseModel):
     step: int
     description: str
@@ -175,6 +188,7 @@ class LLMDraft(BaseModel):
 
     verdict: VerdictInfo
     executive_summary: str
+    behavior_summary: str = ""
     behavior_chain: list[BehaviorStep] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     iocs: list[IOC] = Field(default_factory=list)
@@ -249,6 +263,8 @@ class AnalysisResult(BaseModel):
     input: InputInfo
     verdict: VerdictInfo
     executive_summary: str
+    behavior_summary: str = ""
+    conclusion: ConclusionInfo | None = None
     behavior_chain: list[BehaviorStep] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     iocs: list[IOC] = Field(default_factory=list)

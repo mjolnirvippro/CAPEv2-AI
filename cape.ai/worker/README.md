@@ -1,6 +1,6 @@
 # worker/ — `cape-ai-worker` (AI sidecar)
 
-**Trạng thái: M1 + M3 DONE (2026-12-24) — 68 tests offline pass; đã deploy/chạy thử trên VM; bản sửa executive summary đang chờ pull/deploy.**
+**Trạng thái: M1 + M3 DONE (2026-12-24) — 74 tests offline pass; đã deploy/chạy thử trên VM; bản sửa executive summary + `behavior_summary`/`conclusion` (prompt v4) đang chờ pull/deploy.**
 
 Thư mục này chứa toàn bộ code Python của AI sidecar, tự chứa dependency (uv project riêng, Python 3.14). Không import runtime từ `D:\FPT\AI Sandbox`; một số ý tưởng/module hữu ích (normalizer, models, REA allowlist, prompt/rubric) được copy/adapt vào đây theo D-005/D-015.
 
@@ -62,7 +62,7 @@ uv sync --extra rea --all-groups
 uv run pytest -q
 ```
 
-Kết quả gần nhất: **68 passed**; `ruff check src tests`: All checks passed.
+Kết quả gần nhất: **74 passed**; `ruff check src tests`: All checks passed.
 
 ## Chạy worker
 

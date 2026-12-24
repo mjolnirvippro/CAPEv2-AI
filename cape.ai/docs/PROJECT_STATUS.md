@@ -1,7 +1,7 @@
 # Project Status — cape.ai
 
 **Cập nhật:** 2026-12-24
-**Phase hiện tại:** Phase 3 — **M1 + M2 + M3 + M4 (scripts/unit) implemented; 68 tests offline pass.** VM đã deploy và chạy thử; bản sửa executive summary (validate + regenerate/fallback) đang chờ pull/deploy trên VM.
+**Phase hiện tại:** Phase 3 — **M1 + M2 + M3 + M4 (scripts/unit) implemented; 74 tests offline pass.** VM đã deploy và chạy thử; bản sửa executive summary + thêm `behavior_summary`/`conclusion` (LLM-written, prompt v4) đang chờ pull/deploy trên VM.
 
 ## 1. Đã chốt (xem `DECISIONS.md`)
 
@@ -73,13 +73,13 @@
 
 ## 3. Test results (offline)
 
-Lần chạy gần nhất (2026-12-24): **68 passed** (`pytest -q`), `ruff check src tests`: **All checks passed!**, `bash -n scripts/install_worker.sh`: OK, CLI smoke `python -m cape_ai --once` (storage rỗng): processed 0 request(s).
+Lần chạy gần nhất (2026-12-24): **74 passed** (`pytest -q`), `ruff check src tests`: **All checks passed!**, `bash -n scripts/install_worker.sh`: OK, CLI smoke `python -m cape_ai --once` (storage rỗng): processed 0 request(s).
 
 Phân bổ:
-- `test_config.py`, `test_storage_report.py`, `test_evidence.py`, `test_injection_verifier.py`, `test_llm.py`, `test_worker.py`, `test_rea.py` — M1 (38 tests).
-- `test_webui.py` — M2 Django views/template/escape/apply script (7 tests).
-- `test_worker_rea.py` — M3 approval/REA/pass2/degration/staging/timeout (9 tests).
-- `test_rea_mcp.py` — M3 FastMCP fake server (`importorskip("fastmcp")`, 3 tests).
+- M1: config/storage/report/evidence/redaction/injection/verifier/LLM/worker/REA policy + `test_summary.py` / `test_summary_llm.py` (executive summary + behavior summary validation/regeneration/fallback, conclusion mapping).
+- `test_webui.py` — M2 Django views/template/escape/conclusion card/apply script.
+- `test_worker_rea.py` — M3 approval/REA/pass2/degradation/staging/timeout.
+- `test_rea_mcp.py` — M3 FastMCP fake server (`importorskip("fastmcp")`).
 
 Chạy test:
 

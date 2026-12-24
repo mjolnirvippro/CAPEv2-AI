@@ -177,6 +177,17 @@ Terminal states: `done`, `error`, `blocked` (và `awaiting_rea_approval` là tr�
     "rationale": "..."
   },
   "executive_summary": "...",
+  "behavior_summary": "The sample drops files, creates registry persistence, and contacts a C2 domain.",
+  "conclusion": {
+    "is_malware": true,
+    "malware_label": "YES",
+    "verdict": "malicious",
+    "confidence_percent": 86,
+    "severity": "high",
+    "malware_family": null,
+    "headline": "Malicious — 86% AI confidence",
+    "confidence_note": "AI self-assessed confidence (not a statistical guarantee); analyst must verify."
+  },
   "behavior_chain": [
     {"step": 1, "description": "...", "evidence_refs": ["evt:0012", "sig:3"]}
   ],
@@ -237,7 +248,9 @@ Quy tắc schema:
 - `rea.proposal.target.kind` ∈ `original | dropped | cape_payload`; `path` chỉ là path tương đối đã resolve từ allowlist (không nhận path tuyệt đối tùy ý từ LLM).
 - Với **cả 2 mode** (`ai_only` và `ai_rea`), AI quyết định có cần REA hay không (D-014): nếu không cần → `rea.status="not_needed"`, state `done`; nếu cần → `rea.status="proposed"/"awaiting_approval"`, state `awaiting_rea_approval`.
 - Kết quả pass 1 luôn được giữ trong `analysis.json`; pass 2 cập nhật các field phân tích + `rea` rồi ghi atomic.
-- `executive_summary` phải là 3–5 câu hoàn chỉnh (bắt đầu bằng câu đầy đủ, kết thúc bằng dấu câu). Worker kiểm tra completeness; nếu bị cắt giữa câu/từ (vd do `finish_reason=length`) → gọi LLM regenerate summary riêng (plain text, lưu usage vào `meta.tokens.summary_usage`); nếu vẫn lỗi/không gọi được → dùng deterministic fallback và ghi warning. Prompt version hiện tại: `v3`.
+- `executive_summary` phải là 3–5 câu hoàn chỉnh (bắt đầu bằng câu đầy đủ, kết thúc bằng dấu câu). Worker kiểm tra completeness; nếu bị cắt giữa câu/từ (vd do `finish_reason=length`) → gọi LLM regenerate summary riêng (plain text, lưu usage vào `meta.tokens.summary_usage`); nếu vẫn lỗi/không gọi được → dùng deterministic fallback và ghi warning.
+- `behavior_summary` (LLM viết, 2–4 câu hoàn chỉnh về hành vi: execution/dropped files/persistence/network/C2/evasion/impact) cũng được validate như trên; nếu thiếu/lỗi → gọi LLM regenerate riêng (`meta.tokens.behavior_summary_usage`) hoặc fallback deterministic từ `behavior_chain`/`findings`.
+- `conclusion` là object kết luận cho analyst (derive từ `verdict`, không phải xác minh cuối): `is_malware` (true/false/null), `malware_label` (`YES`/`NO`/`UNCONFIRMED`), `verdict`, `confidence_percent` (0–100, từ `verdict.confidence`), `severity`, `malware_family`, `headline` (vd `"Malicious — 86% AI confidence"`), `confidence_note` (nhắc AI confidence là self-assessed, analyst phải verify). Prompt version hiện tại: `v4`.
 
 ## 4. Evidence pack (input cho LLM)
 

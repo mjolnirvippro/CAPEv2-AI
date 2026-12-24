@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .schemas import ConclusionInfo
+
 TERMINAL_PUNCTUATION = (".", "!", "?", "。", "！", "？")
 MIN_SUMMARY_LEN = 40
 
@@ -98,3 +100,64 @@ def fallback_summary(draft: Any) -> str:
         # Last-resort guarantee: always return a complete, grammatical sentence.
         summary = f"The sample is assessed as {label} with AI confidence {pct} percent and severity {severity}."
     return summary
+
+
+def fallback_behavior_summary(draft: Any) -> str:
+    """Build a guaranteed-complete behavior summary from the structured draft."""
+    steps = getattr(draft, "behavior_chain", None) or []
+    descriptions: list[str] = []
+    for step in steps[:5]:
+        description = _clean(getattr(step, "description", "")).rstrip(" .;:")
+        if description:
+            descriptions.append(description[0].lower() + description[1:] if description[:1].isupper() else description)
+
+    if descriptions:
+        summary = "The sample exhibits the following behavior: " + "; ".join(descriptions) + "."
+    else:
+        findings = getattr(draft, "findings", None) or []
+        claims = [_clean(getattr(finding, "claim", "")).rstrip(" .;:") for finding in findings[:3]]
+        claims = [claim for claim in claims if claim]
+        if claims:
+            summary = "Observed behavior includes the following: " + "; ".join(claims) + "."
+        else:
+            rationale = _clean(getattr(getattr(draft, "verdict", None), "rationale", "")).rstrip(" .;:")
+            if rationale:
+                summary = "Behavioral assessment: " + rationale + "."
+            else:
+                summary = "No detailed behavior chain was available; analyst should review the evidence pack and report."
+
+    ok, _reason = inspect_summary(summary)
+    if not ok:
+        summary = "The sample shows behavior recorded in the evidence pack; analyst should review the behavior chain and findings."
+    return summary
+
+
+def build_conclusion(draft: Any) -> ConclusionInfo:
+    """Derive the analyst-facing conclusion from the model's verdict (AI draft only)."""
+    verdict = getattr(draft, "verdict", None)
+    label = str(getattr(verdict, "label", "inconclusive") or "inconclusive")
+    confidence = float(getattr(verdict, "confidence", 0.0) or 0.0)
+    severity = str(getattr(verdict, "severity", "unknown") or "unknown")
+    pct = max(0, min(100, round(confidence * 100)))
+
+    if label == "malicious":
+        is_malware: bool | None = True
+        malware_label = "YES"
+    elif label == "benign":
+        is_malware = False
+        malware_label = "NO"
+    else:
+        is_malware = None
+        malware_label = "UNCONFIRMED"
+
+    family = getattr(getattr(draft, "malware_family", None), "name", None)
+    headline = f"{label.capitalize()} — {pct}% AI confidence"
+    return ConclusionInfo(
+        is_malware=is_malware,
+        malware_label=malware_label,
+        verdict=label,  # type: ignore[arg-type]
+        confidence_percent=pct,
+        severity=severity,  # type: ignore[arg-type]
+        malware_family=str(family) if family else None,
+        headline=headline,
+    )

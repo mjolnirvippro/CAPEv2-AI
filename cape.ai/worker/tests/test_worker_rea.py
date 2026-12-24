@@ -103,6 +103,12 @@ def test_valid_approval_runs_bounded_rea_and_pass2(tmp_path: Path) -> None:
     analysis = storage.read_analysis(analysis_dir)
     assert analysis is not None
     assert analysis.verdict.label == "suspicious"  # from pass2 draft
+    assert analysis.conclusion is not None
+    assert analysis.conclusion.verdict == "suspicious"
+    assert analysis.conclusion.is_malware is None
+    assert analysis.conclusion.malware_label == "UNCONFIRMED"
+    assert analysis.conclusion.confidence_percent == 85
+    assert analysis.behavior_summary == make_draft(rea_needed=False, verdict="suspicious").behavior_summary
     assert analysis.rea.status == "done"
     assert analysis.rea.approval is not None
     assert analysis.rea.approval.approved_by == "analyst"

@@ -41,10 +41,20 @@ def test_ai_only_without_rea_reaches_done(tmp_path: Path) -> None:
     assert analysis.meta.human_verified is False
     assert analysis.meta.injection_flags
     assert analysis.model.model == "fake-model"
-    assert analysis.model.prompt_version == "v3"
+    assert analysis.model.prompt_version == "v4"
     assert analysis.input.tlp == "GREEN"
     assert analysis.input.redaction_profile == "default"
     assert analysis.meta.tokens["prompt_tokens"] == 100
+    assert analysis.behavior_summary == make_draft().behavior_summary
+    assert analysis.conclusion is not None
+    assert analysis.conclusion.is_malware is True
+    assert analysis.conclusion.malware_label == "YES"
+    assert analysis.conclusion.verdict == "malicious"
+    assert analysis.conclusion.confidence_percent == 85
+    assert analysis.conclusion.severity == "high"
+    assert analysis.conclusion.malware_family == "TestFamily"
+    assert analysis.conclusion.headline == "Malicious — 85% AI confidence"
+    assert analysis.conclusion.confidence_note
 
     evidence = analyzer.calls[0][2]
     assert evidence["trust"] == "UNTRUSTED_DATA"

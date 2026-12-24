@@ -60,7 +60,7 @@ from .schemas import (
     TerminalStates,
     VerdictInfo,
 )
-from .summary import fallback_summary, inspect_summary
+from .summary import build_conclusion, fallback_behavior_summary, fallback_summary, inspect_summary
 from .util import now_utc_iso
 from .verifier import verify_draft
 
@@ -190,6 +190,39 @@ class Worker:
             warnings.append("Executive summary regeneration unavailable; using deterministic fallback")
         return draft.model_copy(update={"executive_summary": fallback_summary(draft)})
 
+    def _ensure_behavior_summary(
+        self,
+        draft: Any,
+        evidence: dict[str, Any],
+        warnings: list[str],
+        usage: dict[str, Any],
+    ) -> str:
+        """Validate LLM-written behavior_summary; regenerate or deterministic fallback if broken."""
+        ok, reason = inspect_summary(draft.behavior_summary)
+        if ok:
+            return str(draft.behavior_summary).strip()
+        log.warning("Behavior summary invalid (%s); attempting repair", reason)
+        warnings.append(f"Behavior summary incomplete ({reason}); regenerating")
+        generator = getattr(self.analyzer, "generate_behavior_summary", None)
+        if callable(generator):
+            try:
+                text, summary_usage = generator(draft, evidence)
+                cleaned = str(text or "").strip()
+                ok_regenerated, reason_regenerated = inspect_summary(cleaned)
+                if ok_regenerated:
+                    if isinstance(summary_usage, dict) and summary_usage:
+                        usage["behavior_summary_usage"] = summary_usage
+                    return cleaned
+                warnings.append(
+                    f"Regenerated behavior summary still invalid ({reason_regenerated}); using deterministic fallback"
+                )
+            except (LLMError, RuntimeError, TypeError, ValueError) as exc:
+                log.warning("Behavior summary regeneration failed: %s", exc.__class__.__name__)
+                warnings.append(f"Behavior summary regeneration failed ({exc.__class__.__name__}); using deterministic fallback")
+        else:
+            warnings.append("Behavior summary regeneration unavailable; using deterministic fallback")
+        return fallback_behavior_summary(draft)
+
     def _build_result(
         self,
         *,
@@ -198,6 +231,7 @@ class Worker:
         tlp: str,
         report_sha256: str,
         draft: Any,
+        behavior_summary: str,
         usage: dict[str, Any],
         verifier_result: Any,
         rea_info: ReaInfo,
@@ -218,6 +252,8 @@ class Worker:
             ),
             verdict=VerdictInfo(**draft.verdict.model_dump()),
             executive_summary=draft.executive_summary,
+            behavior_summary=behavior_summary,
+            conclusion=build_conclusion(draft),
             behavior_chain=[BehaviorStep(**step.model_dump()) for step in draft.behavior_chain],
             findings=[Finding(**finding.model_dump()) for finding in draft.findings],
             iocs=[IOC(**ioc.model_dump()) for ioc in draft.iocs],
@@ -324,6 +360,7 @@ class Worker:
         if getattr(llm_result, "finish_reason", None) == "length":
             warnings.append("LLM output reached max_tokens (finish_reason=length); executive summary validated/repaired")
         draft = self._ensure_complete_summary(draft, evidence, warnings, usage)
+        behavior_summary = self._ensure_behavior_summary(draft, evidence, warnings, usage)
         verifier_result = verify_draft(draft, evidence)
         warnings.extend(verifier_result.warnings)
 
@@ -361,6 +398,7 @@ class Worker:
             tlp=tlp,
             report_sha256=loaded.report_sha256,
             draft=draft,
+            behavior_summary=behavior_summary,
             usage=usage,
             verifier_result=verifier_result,
             rea_info=rea_info,
@@ -615,6 +653,7 @@ class Worker:
         if getattr(llm_result, "finish_reason", None) == "length":
             warnings.append("Pass 2 LLM output reached max_tokens (finish_reason=length); executive summary validated/repaired")
         draft = self._ensure_complete_summary(draft, evidence, warnings, usage)
+        behavior_summary = self._ensure_behavior_summary(draft, evidence, warnings, usage)
         verifier_result = verify_draft(draft, combined_evidence)
         warnings = list(warnings) + list(verifier_result.warnings)
         if draft.rea_request.needed:
@@ -644,6 +683,7 @@ class Worker:
             tlp=_extract_tlp(loaded.report),
             report_sha256=loaded.report_sha256,
             draft=draft,
+            behavior_summary=behavior_summary,
             usage=usage,
             verifier_result=verifier_result,
             rea_info=rea_info,
