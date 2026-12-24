@@ -60,6 +60,7 @@ from .schemas import (
     TerminalStates,
     VerdictInfo,
 )
+from .summary import fallback_summary, inspect_summary
 from .util import now_utc_iso
 from .verifier import verify_draft
 
@@ -155,6 +156,39 @@ class Worker:
         if not llm_host:
             llm_host = urlparse(self.settings.llm_base_url).netloc or self.settings.llm_base_url
         return ModelInfo(model=model_name, prompt_version=PROMPT_VERSION, llm_host=llm_host)
+
+    def _ensure_complete_summary(
+        self,
+        draft: Any,
+        evidence: dict[str, Any],
+        warnings: list[str],
+        usage: dict[str, Any],
+    ) -> Any:
+        """Validate executive_summary; regenerate or use a deterministic fallback if truncated."""
+        ok, reason = inspect_summary(draft.executive_summary)
+        if ok:
+            return draft
+        log.warning("Executive summary invalid (%s); attempting repair", reason)
+        warnings.append(f"Executive summary incomplete ({reason}); regenerating")
+        generator = getattr(self.analyzer, "generate_executive_summary", None)
+        if callable(generator):
+            try:
+                text, summary_usage = generator(draft, evidence)
+                cleaned = str(text or "").strip()
+                ok_regenerated, reason_regenerated = inspect_summary(cleaned)
+                if ok_regenerated:
+                    if isinstance(summary_usage, dict) and summary_usage:
+                        usage["summary_usage"] = summary_usage
+                    return draft.model_copy(update={"executive_summary": cleaned})
+                warnings.append(
+                    f"Regenerated executive summary still invalid ({reason_regenerated}); using deterministic fallback"
+                )
+            except (LLMError, RuntimeError, TypeError, ValueError) as exc:
+                log.warning("Executive summary regeneration failed: %s", exc.__class__.__name__)
+                warnings.append(f"Executive summary regeneration failed ({exc.__class__.__name__}); using deterministic fallback")
+        else:
+            warnings.append("Executive summary regeneration unavailable; using deterministic fallback")
+        return draft.model_copy(update={"executive_summary": fallback_summary(draft)})
 
     def _build_result(
         self,
@@ -286,8 +320,12 @@ class Worker:
 
         draft = llm_result.draft
         usage = dict(getattr(llm_result, "usage", {}) or {})
+        warnings: list[str] = []
+        if getattr(llm_result, "finish_reason", None) == "length":
+            warnings.append("LLM output reached max_tokens (finish_reason=length); executive summary validated/repaired")
+        draft = self._ensure_complete_summary(draft, evidence, warnings, usage)
         verifier_result = verify_draft(draft, evidence)
-        warnings: list[str] = list(verifier_result.warnings)
+        warnings.extend(verifier_result.warnings)
 
         rea_info = ReaInfo(status="not_needed")
         next_state = "done"
@@ -574,6 +612,9 @@ class Worker:
 
         draft = llm_result.draft
         usage = dict(getattr(llm_result, "usage", {}) or {})
+        if getattr(llm_result, "finish_reason", None) == "length":
+            warnings.append("Pass 2 LLM output reached max_tokens (finish_reason=length); executive summary validated/repaired")
+        draft = self._ensure_complete_summary(draft, evidence, warnings, usage)
         verifier_result = verify_draft(draft, combined_evidence)
         warnings = list(warnings) + list(verifier_result.warnings)
         if draft.rea_request.needed:

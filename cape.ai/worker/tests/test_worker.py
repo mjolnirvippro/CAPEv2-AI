@@ -41,7 +41,7 @@ def test_ai_only_without_rea_reaches_done(tmp_path: Path) -> None:
     assert analysis.meta.human_verified is False
     assert analysis.meta.injection_flags
     assert analysis.model.model == "fake-model"
-    assert analysis.model.prompt_version == "v2"
+    assert analysis.model.prompt_version == "v3"
     assert analysis.input.tlp == "GREEN"
     assert analysis.input.redaction_profile == "default"
     assert analysis.meta.tokens["prompt_tokens"] == 100

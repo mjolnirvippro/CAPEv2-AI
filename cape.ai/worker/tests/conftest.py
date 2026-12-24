@@ -181,12 +181,13 @@ def make_draft(
     bad_ref: bool = False,
     fake_ioc: bool = False,
     questions: list[str] | None = None,
+    summary: str = "The sample is assessed as malicious based on synthetic test evidence.",
 ) -> LLMDraft:
     sig_ref = "sig:999" if bad_ref else "sig:1"
     ioc_value = "invented-evil.example.invalid" if fake_ioc else "evil.example.invalid"
     return LLMDraft(
         verdict=VerdictInfo(label=verdict, confidence=0.85, severity="high", rationale="Registry persistence and C2 beacon observed."),
-        executive_summary="Synthetic summary for tests.",
+        executive_summary=summary,
         behavior_chain=[
             BehaviorStep(step=1, description="powershell spawned by sample", evidence_refs=["proc:200"]),
             BehaviorStep(step=2, description="registry Run key created", evidence_refs=[sig_ref]),
@@ -237,13 +238,18 @@ class FakeAnalyzer:
         error: Exception | None = None,
         pass2_draft: LLMDraft | None = None,
         pass2_error: Exception | None = None,
+        summary_text: str | None = None,
+        summary_error: Exception | None = None,
     ):
         self.draft = draft or make_draft()
         self.draft_factory = draft_factory
         self.error = error
         self.pass2_draft = pass2_draft
         self.pass2_error = pass2_error
+        self.summary_text = summary_text
+        self.summary_error = summary_error
         self.calls: list[tuple[str, str, Any]] = []
+        self.summary_calls: list[str] = []
 
     def analyze_pass1(self, evidence: dict[str, Any], mode: str) -> LLMResult:
         self.calls.append(("pass1", mode, evidence))
@@ -261,6 +267,15 @@ class FakeAnalyzer:
         else:
             draft = self.draft_factory(evidence, mode) if self.draft_factory else self.draft
         return LLMResult(draft=draft, usage={"prompt_tokens": 120, "completion_tokens": 50}, raw_text="{}", canary="test")
+
+    def generate_executive_summary(self, draft: Any, evidence: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        self.summary_calls.append(str(getattr(draft, "executive_summary", "")))
+        if self.summary_error is not None:
+            raise self.summary_error
+        text = self.summary_text or (
+            "The sample is assessed as malicious and exhibits registry persistence and command-and-control traffic."
+        )
+        return text, {"prompt_tokens": 30, "completion_tokens": 20}
 
 
 class FakeReaClient:

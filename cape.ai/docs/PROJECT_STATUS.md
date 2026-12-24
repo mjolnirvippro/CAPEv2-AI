@@ -1,7 +1,7 @@
 # Project Status — cape.ai
 
 **Cập nhật:** 2026-12-24
-**Phase hiện tại:** Phase 3 — **M1 + M2 + M3 + M4 (scripts/unit) implemented; 57 tests offline pass.** Live deploy/test trên VM chưa chạy.
+**Phase hiện tại:** Phase 3 — **M1 + M2 + M3 + M4 (scripts/unit) implemented; 68 tests offline pass.** VM đã deploy và chạy thử; bản sửa executive summary (validate + regenerate/fallback) đang chờ pull/deploy trên VM.
 
 ## 1. Đã chốt (xem `DECISIONS.md`)
 
@@ -73,7 +73,7 @@
 
 ## 3. Test results (offline)
 
-Lần chạy gần nhất (2026-12-24): **57 passed** (`pytest -q`), `ruff check src tests`: **All checks passed!**, `bash -n scripts/install_worker.sh`: OK, CLI smoke `python -m cape_ai --once` (storage rỗng): processed 0 request(s).
+Lần chạy gần nhất (2026-12-24): **68 passed** (`pytest -q`), `ruff check src tests`: **All checks passed!**, `bash -n scripts/install_worker.sh`: OK, CLI smoke `python -m cape_ai --once` (storage rỗng): processed 0 request(s).
 
 Phân bổ:
 - `test_config.py`, `test_storage_report.py`, `test_evidence.py`, `test_injection_verifier.py`, `test_llm.py`, `test_worker.py`, `test_rea.py` — M1 (38 tests).

@@ -13,7 +13,7 @@ import httpx
 from pydantic import ValidationError
 
 from .config import Settings
-from .prompts import build_pass1_messages, build_pass2_messages, make_canary
+from .prompts import build_pass1_messages, build_pass2_messages, build_summary_messages, make_canary
 from .schemas import LLMDraft
 
 log = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ class LLMResult:
     usage: dict[str, Any]
     raw_text: str
     canary: str
+    finish_reason: str | None = None
 
 
 def _strip_code_fence(text: str) -> str:
@@ -115,14 +116,21 @@ class LLMClient:
             raise LLMError("LLM_INVALID_OUTPUT", "LLM response JSON root must be an object", retryable=True)
         return data
 
-    def _chat_once(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:
+    def _chat_once(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        json_mode: bool = True,
+        max_tokens: int | None = None,
+    ) -> tuple[str, dict[str, Any], str | None]:
         payload: dict[str, Any] = {
             "model": self.settings.llm_model,
             "messages": messages,
             "temperature": 0.1,
-            "max_tokens": self.settings.llm_max_output_tokens,
-            "response_format": {"type": "json_object"},
+            "max_tokens": max_tokens or self.settings.llm_max_output_tokens,
         }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
         if self.settings.llm_reasoning_effort:
             # Optional: reasoning models spend part of max_tokens on hidden reasoning. Lowering
             # effort reduces reasoning tokens/latency when the gateway supports this field.
@@ -156,16 +164,14 @@ class LLMClient:
                     retryable=False,
                 )
             raise LLMError("LLM_INVALID_OUTPUT", f"LLM response content is empty ({details})", retryable=True)
-        return content, usage
+        return content, usage, str(finish_reason) if finish_reason is not None else None
 
-    def _run(self, messages: list[dict[str, str]], canary: str) -> LLMResult:
+    def _retry_loop(self, messages: list[dict[str, str]], *, json_mode: bool) -> tuple[str, dict[str, Any], str | None]:
         attempts = self.settings.llm_max_retries + 1
         last_error: LLMError | None = None
         for attempt in range(attempts):
             try:
-                raw_text, usage = self._chat_once(messages)
-                draft = parse_draft_json(raw_text)
-                return LLMResult(draft=draft, usage=usage, raw_text=raw_text, canary=canary)
+                return self._chat_once(messages, json_mode=json_mode)
             except LLMError as exc:
                 last_error = exc
                 log.warning("LLM attempt %s/%s failed: code=%s retryable=%s", attempt + 1, attempts, exc.code, exc.retryable)
@@ -182,6 +188,13 @@ class LLMClient:
             raise last_error
         raise LLMError("LLM_ERROR", "LLM request failed")
 
+    def _run(self, messages: list[dict[str, str]], canary: str) -> LLMResult:
+        raw_text, usage, finish_reason = self._retry_loop(messages, json_mode=True)
+        if finish_reason == "length":
+            log.warning("LLM output hit max_tokens (finish_reason=length); validating/summary repair will run")
+        draft = parse_draft_json(raw_text)
+        return LLMResult(draft=draft, usage=usage, raw_text=raw_text, canary=canary, finish_reason=finish_reason)
+
     def analyze_pass1(self, evidence: dict[str, Any], mode: str) -> LLMResult:
         canary = make_canary()
         messages = build_pass1_messages(evidence, mode, canary=canary)
@@ -191,3 +204,12 @@ class LLMClient:
         canary = make_canary()
         messages = build_pass2_messages(evidence, rea_results, mode, canary=canary)
         return self._run(messages, canary)
+
+    def generate_executive_summary(self, draft: LLMDraft, evidence: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Dedicated plain-text summary regeneration when the draft summary is malformed."""
+        canary = make_canary()
+        messages = build_summary_messages(draft.model_dump(mode="json"), evidence, canary=canary)
+        raw_text, usage, finish_reason = self._retry_loop(messages, json_mode=False)
+        if finish_reason == "length":
+            log.warning("Summary regeneration hit max_tokens (finish_reason=length)")
+        return _strip_code_fence(raw_text).strip(), usage

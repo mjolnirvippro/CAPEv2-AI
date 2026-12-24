@@ -176,7 +176,7 @@ Dựa trên `analysis.info.tlp` của CAPE (xem template TLP trong `web/template
 
 ## 7. Acceptance checklist trước khi release (Phase 3)
 
-Đã kiểm chứng bằng test offline (57 tests pass, 2026-12-24) — đánh dấu `[x]`; các mục live VM để `[ ]`.
+Đã kiểm chứng bằng test offline (68 tests pass, 2026-12-24) — đánh dấu `[x]`; các mục live VM để `[ ]`.
 
 - [x] Test adversarial prompt injection pass; `injection_flags` xuất hiện; output không bị điều khiển (fixture synthetic).
 - [x] Test TLP:RED bị chặn ở cả WebUI (403, không tạo request) và worker (`blocked`, 0 LLM call); AMBER dùng redaction strict.

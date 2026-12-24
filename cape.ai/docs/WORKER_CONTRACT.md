@@ -237,6 +237,7 @@ Quy tắc schema:
 - `rea.proposal.target.kind` ∈ `original | dropped | cape_payload`; `path` chỉ là path tương đối đã resolve từ allowlist (không nhận path tuyệt đối tùy ý từ LLM).
 - Với **cả 2 mode** (`ai_only` và `ai_rea`), AI quyết định có cần REA hay không (D-014): nếu không cần → `rea.status="not_needed"`, state `done`; nếu cần → `rea.status="proposed"/"awaiting_approval"`, state `awaiting_rea_approval`.
 - Kết quả pass 1 luôn được giữ trong `analysis.json`; pass 2 cập nhật các field phân tích + `rea` rồi ghi atomic.
+- `executive_summary` phải là 3–5 câu hoàn chỉnh (bắt đầu bằng câu đầy đủ, kết thúc bằng dấu câu). Worker kiểm tra completeness; nếu bị cắt giữa câu/từ (vd do `finish_reason=length`) → gọi LLM regenerate summary riêng (plain text, lưu usage vào `meta.tokens.summary_usage`); nếu vẫn lỗi/không gọi được → dùng deterministic fallback và ghi warning. Prompt version hiện tại: `v3`.
 
 ## 4. Evidence pack (input cho LLM)
 
