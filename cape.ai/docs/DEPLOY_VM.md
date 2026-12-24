@@ -498,11 +498,11 @@ Sau khi chạy:
 
 ```bash
 systemctl status cape-ai cape-web --no-pager
-journalctl -u cape-ai -n 80 --no-pager
+sudo journalctl -u cape-ai -n 80 --no-pager
 ls -la /opt/CAPEv2/web/analysis/ai_views.py /opt/CAPEv2/web/templates/analysis/ai/panel.html
 grep -n 'ai_views' /opt/CAPEv2/web/analysis/urls.py
 grep -n 'id="ai-tab"\|tab-pane fade" id="ai"' /opt/CAPEv2/web/templates/analysis/report.html
-sudo -u cape-ai bash -lc 'cd /opt/CAPEv2/cape.ai/worker && /usr/local/bin/uv run --no-sync python -m cape_ai --once'
+sudo -u cape-ai bash -lc 'cd /opt/CAPEv2/cape.ai/worker && .venv/bin/python -m cape_ai --once'
 ```
 
 ## 8. Smoke test end-to-end trên VM
@@ -528,7 +528,7 @@ ssh -N -L 8000:127.0.0.1:8000 ubuntu@<VM-IP>
    ```bash
    sudo ls -la /opt/CAPEv2/storage/analyses/<id>/ai/
    # request.json, state.json, analysis.json, approval.consumed.json (sau approve), rea_raw/; staging đã xoá sau job
-   sudo -u cape-ai bash -lc 'cd /opt/CAPEv2/cape.ai/worker && /usr/local/bin/uv run --no-sync python -m cape_ai --once'
+   sudo -u cape-ai bash -lc 'cd /opt/CAPEv2/cape.ai/worker && .venv/bin/python -m cape_ai --once'
    ```
 4. Test lỗi/chặn: TLP:RED → nút bị disable / POST 403; tắt `rea-mcp.service` rồi approve → worker degrade giữ pass 1 (`rea_failed_kept_pass1`) thay vì fail job.
 

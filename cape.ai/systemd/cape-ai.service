@@ -12,6 +12,8 @@ WorkingDirectory=/opt/CAPEv2/cape.ai/worker
 EnvironmentFile=-/opt/CAPEv2/cape.ai/.env
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
+# cape-ai is a system user without a home dir; uv needs a writable cache dir even with --no-sync
+Environment=UV_CACHE_DIR=/tmp/uv-cache
 ExecStart=/usr/local/bin/uv run --no-sync python -m cape_ai
 Restart=on-failure
 RestartSec=10
