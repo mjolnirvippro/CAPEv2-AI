@@ -1,0 +1,388 @@
+{% extends "base.html" %}
+{% block content %}
+<script>
+$(function() {
+  //Apply only when we reload the same page
+  if (document.referrer === document.URL){
+    //for bootstrap 3 use 'shown.bs.tab' instead of 'shown' in the next line
+    $('a[data-bs-toggle="tab"]').on('click', function (e) {
+      localStorage.setItem('lastAnalysisTab', $(e.target).attr('href'));
+    });
+
+    var lastAnalysisTab = localStorage.getItem('lastAnalysisTab');
+
+    if (lastAnalysisTab) {
+        $('a[href="'+lastAnalysisTab+'"]').click();
+    }
+  }
+  //end
+});
+</script>
+<style type="text/css">
+.alert-tlp_green {
+  background-color: black;
+  color: rgb(51, 255, 0);
+}
+.alert-tlp_amber {
+  background-color: black;
+  color: rgb(255, 192, 0);
+}
+.alert-tlp_red {
+  background-color: black;
+  color: rgb(255, 43, 43);
+}
+</style>
+{% if analysis.info.tlp %}
+  <div
+    class="mt-1 mb-1 p-1 fw-bold text-center alert-tlp_{{ analysis.info.tlp|lower }}"
+    aria-controls="alert-tlp-description"
+    aria-expanded="false"
+    data-bs-target="#alert-tlp-description"
+    data-bs-toggle="collapse"
+    role="button"
+  >
+    TLP:{{ analysis.info.tlp|upper }}
+  </div>
+
+  <div class="mt-1 mb-1 p-2 collapse text-center" id="alert-tlp-description">
+  {% if analysis.info.tlp|lower == "red" %}
+    Analysis report (including the sample) MUST NOT be mentioned, shared or exported outside of the system by the users.
+  {% elif analysis.info.tlp|lower == "amber" %}
+    Analysis report (including the sample) MAY be shared on a need-to-know basis within organization.
+  {% elif analysis.info.tlp|lower == "green" %}
+    Analysis report (including the sample) MAY be shared within community but SHOULD NOT be shared via publicly accessible channels.
+  {% endif %}
+  </div>
+{% endif %}
+
+<ul class="nav nav-pills nav-fill bg-dark rounded shadow-sm p-1 mb-3" id="reportTabs" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link active" id="overview-tab" href="#overview" data-bs-toggle="tab" role="tab" aria-controls="overview" aria-selected="true">
+            <i class="fas fa-eye me-2"></i>Quick Overview
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" id="ai-tab" href="#ai"
+           hx-get="/analysis/ai/{{ analysis.info.id }}/"
+           hx-target="#ai"
+           hx-trigger="click once"
+           data-bs-toggle="tab" role="tab" aria-controls="ai" aria-selected="false">
+            <i class="fas fa-robot me-2"></i>AI Analysis
+        </a>
+    </li>
+    {% if analysis.info.machine.platform == "linux" %}
+        <li class="nav-item">
+            <a class="nav-link" id="strace-tab" href="#strace"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/strace/"
+               hx-target="#strace"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="strace" aria-selected="false">
+                <i class="fas fa-project-diagram me-2"></i>Behavioral Analysis
+            </a>
+        </li>
+        {% if config.tracee %}
+        <li class="nav-item">
+            <a class="nav-link" id="tracee-tab" href="#tracee"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/tracee/"
+               hx-target="#tracee"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="tracee" aria-selected="false">
+                <i class="fas fa-search me-2"></i>Detailed Behaviour (Tracee)
+            </a>
+        </li>
+        {% endif %}
+    {% elif analysis.info.category != "pcap" and analysis.info.category != "static" %}
+        <li class="nav-item">
+            <a class="nav-link" id="behavior-tab" href="#behavior"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/behavior/"
+               hx-target="#behavior"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="behavior" aria-selected="false">
+                <i class="fas fa-project-diagram me-2"></i>Behavioral Analysis
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.info.category != "static" %}
+        <li class="nav-item">
+            <a class="nav-link" id="network-tab" href="#network"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/network/"
+               hx-target="#network"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="network" aria-selected="false">
+                <i class="fas fa-network-wired me-2"></i>Network Analysis
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.info.category != "pcap" and analysis.info.category != "static" %}
+        {% if analysis.dropped %}
+            <li class="nav-item">
+                <a class="nav-link" id="dropped-tab" href="#dropped"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/dropped/"
+                   hx-target="#dropped"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="dropped" aria-selected="false">
+                    <i class="fas fa-file-download me-2"></i>Dropped Files ({{analysis.dropped}})
+                </a>
+            </li>
+        {% endif %}
+        {% if analysis.procmemory %}
+            <li class="nav-item">
+                <a class="nav-link" id="procmemory-tab" href="#procmemory"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/procmemory/"
+                   hx-target="#procmemory"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="procmemory" aria-selected="false">
+                    <i class="fas fa-memory me-2"></i>Process Memory ({{analysis.procmemory}})
+                </a>
+            </li>
+        {% endif %}
+        {% if analysis.memory %}
+            <li class="nav-item">
+                <a class="nav-link" id="memory-tab" href="#memory"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/memory/"
+                   hx-target="#memory"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="memory" aria-selected="false">
+                    <i class="fas fa-microchip me-2"></i>Memory Analysis
+                </a>
+            </li>
+        {% endif %}
+        {% if analysis.procdump %}
+            <li class="nav-item">
+                <a class="nav-link" id="procdump-tab" href="#procdump"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/procdump/"
+                   hx-target="#procdump"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="procdump" aria-selected="false">
+                    <i class="fas fa-database me-2"></i>Process Dumps ({{analysis.procdump}})
+                </a>
+            </li>
+        {% endif %}
+        {% if analysis.CAPE %}
+            <li class="nav-item">
+                <a class="nav-link" id="CAPE-tab" href="#CAPE"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/CAPE/"
+                   hx-target="#CAPE"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="CAPE" aria-selected="false">
+                    <i class="fas fa-bug me-2"></i>Payloads ({{analysis.CAPE}})
+                </a>
+            </li>
+        {% endif%}
+        {% if analysis.debugger_logs %}
+            <li class="nav-item">
+                <a class="nav-link" id="debugger-tab" href="#debugger"
+                   hx-get="/analysis/load_files/{{analysis.info.id}}/debugger/"
+                   hx-target="#debugger"
+                   hx-trigger="click once"
+                   data-bs-toggle="tab" role="tab" aria-controls="debugger" aria-selected="false">
+                    <i class="fas fa-wrench me-2"></i>Debugger
+                </a>
+            </li>
+        {% endif %}
+    {% endif %}
+    {% if analysis.sigma or analysis.sysmon or analysis.has_evtx %}
+        <li class="nav-item">
+            <a class="nav-link" id="eventlogs-tab" href="#eventlogs"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/eventlogs/"
+               hx-target="#eventlogs"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="eventlogs" aria-selected="false">
+                <i class="fas fa-scroll me-2"></i>Event Logs
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.has_etw and config.display_etw %}
+        <li class="nav-item">
+            <a class="nav-link" id="etw-tab" href="#etw"
+               hx-get="/analysis/load_files/{{analysis.info.id}}/etw/"
+               hx-target="#etw"
+               hx-trigger="click once"
+               data-bs-toggle="tab" role="tab" aria-controls="etw" aria-selected="false">
+                <i class="fas fa-broadcast-tower me-2"></i>ETW Telemetry
+            </a>
+        </li>
+    {% endif %}
+    {% if settings.COMMENTS %}
+        <li class="nav-item">
+            {% if analysis.info.comments|length %}
+                <a class="nav-link" id="comments-tab" href="#comments" data-bs-toggle="tab" role="tab" aria-controls="comments" aria-selected="false">
+                    <i class="fas fa-comments me-2"></i>Comments ({{analysis.info.comments|length}})
+                </a>
+            {% else %}
+                <a class="nav-link" id="comments-tab" href="#comments" data-bs-toggle="tab" role="tab" aria-controls="comments" aria-selected="false">
+                    <i class="fas fa-comments me-2"></i>Comments
+                </a>
+            {% endif %}
+        </li>
+    {% endif %}
+    {% if analysis.misp %}
+        <li class="nav-item">
+            <a class="nav-link" id="misp-tab" href="#misp" data-bs-toggle="tab" role="tab" aria-controls="misp" aria-selected="false">
+                <i class="fas fa-share-alt me-2"></i>MISP
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.backscatter %}
+        <li class="nav-item">
+            <a class="nav-link" id="backscatter-tab" href="#backscatter" data-bs-toggle="tab" role="tab" aria-controls="backscatter" aria-selected="false">
+                <i class="fas fa-radiation me-2"></i>Backscatter
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.classification %}
+        <li class="nav-item">
+            <a class="nav-link" id="classification-tab" href="#classification" data-bs-toggle="tab" role="tab" aria-controls="classification" aria-selected="false">
+                <i class="fas fa-tags me-2"></i>Classification
+            </a>
+        </li>
+    {% endif %}
+    {% if analysis.info.category == "file" and analysis.target %}
+        <li class="nav-item">
+            <a class="nav-link" href="{% url "compare_left" analysis.info.id %}">
+                <i class="fas fa-balance-scale me-2"></i>Compare this analysis to...
+            </a>
+        </li>
+    {% endif %}
+    {% if settings.ADMIN or user.is_staff %}
+        <li class="nav-item">
+            <a class="nav-link" id="admin-tab" href="#admin" data-bs-toggle="tab" role="tab" aria-controls="admin" aria-selected="false">
+                <i class="fas fa-user-shield me-2"></i>Admin
+            </a>
+        </li>
+    {% endif %}
+</ul>
+<div class="d-none d-xl-flex justify-content-end mb-2">
+    <button id="btn-toggle-layout" class="btn btn-sm btn-outline-info" title="Toggle between Centered and Full Screen layout">
+        <i class="fas fa-expand me-1"></i> Full Screen
+    </button>
+</div>
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="overview">
+        {% include "analysis/overview/index.html" %}
+    </div>
+    <div class="tab-pane fade" id="behavior">
+        {% include "analysis/behavior/index.html" %}
+    </div>
+    <div class="tab-pane fade" id="strace">
+        {% include "analysis/strace/index.html" %}
+    </div>
+    {% if analysis.info.machine.platform == "linux" and config.tracee %}
+    <div class="tab-pane fade" id="tracee">
+        {% include "analysis/tracee/index.html" %}
+    </div>
+    {% endif %}
+    <div class="tab-pane fade" id="network">
+        {% include "analysis/network/index.html" %}
+    </div>
+    <div class="tab-pane fade" id="dropped">
+        {% include "analysis/dropped/index.html" %}
+    </div>
+    {% if analysis.CAPE %}
+        <div class="tab-pane fade" id="CAPE">
+        {% include "analysis/CAPE/index.html" %}
+        </div>
+    {% endif %}
+    <div class="tab-pane fade" id="procdump">
+        {% include "analysis/procdump/index.html" %}
+    </div>
+    {% if analysis.procmemory %}
+    <div class="tab-pane fade" id="procmemory">
+        {% include "analysis/procmemory/index.html" %}
+    </div>
+    {% endif %}
+    {% if analysis.memory %}
+        <div class="tab-pane fade" id="memory">
+            {% include "analysis/memory/index.html" %}
+        </div>
+    {% endif %}
+    {% if config.malheur %}
+        {% if analysis.info.category == "file" or analysis.info.category == "url" %}
+        <div class="tab-pane fade" id="similar">
+            {% include "analysis/similar/index.html" %}
+        </div>
+        {% endif %}
+    {% endif %}
+    {% if settings.COMMENTS %}
+    <div class="tab-pane fade" id="comments">
+        {% include "analysis/comments/index.html" %}
+    </div>
+    {% endif %}
+    {% if analysis.misp %}
+    <div class="tab-pane fade" id="misp">
+        {% include "analysis/misp/index.html" %}
+    </div>
+    {% endif %}
+    {% if analysis.debugger_logs %}
+        <div class="tab-pane fade" id="debugger">
+            {% include "analysis/debugger/index.html" %}
+        </div>
+    {% endif %}
+    {% if analysis.sigma or analysis.sysmon or analysis.has_evtx %}
+        <div class="tab-pane fade" id="eventlogs">
+            {% include "analysis/eventlogs/index.html" %}
+        </div>
+    {% endif %}
+    {% if analysis.has_etw and config.display_etw %}
+        <div class="tab-pane fade" id="etw">
+            {# Populated via load_files AJAX (category='etw'). Leaves a
+               minimal placeholder so the tabajax handler has a target. #}
+        </div>
+    {% endif %}
+    {% if analysis.backscatter %}
+    <div class="tab-pane fade" id="backscatter">
+        {% include "analysis/backscatter.html" %}
+    </div>
+    {% endif %}
+    {% if analysis.classification %}
+    <div class="tab-pane fade" id="classification">
+        {% include "analysis/classification.html" %}
+    </div>
+    {% endif %}
+    {% if settings.ADMIN or user.is_staff %}
+    <div class="tab-pane fade" id="admin">
+        {% include "analysis/admin/index.html" %}
+    </div>
+    {% endif %}
+    <div class="tab-pane fade" id="ai" role="tabpanel" aria-labelledby="ai-tab">
+        <div class="text-muted p-3">Loading AI Analysis...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+$(function() {
+    const toggleBtn = $('#btn-toggle-layout');
+    if (!toggleBtn.length) return;
+
+    function applyLayout(layout) {
+        const targets = $('.dynamic-layout-target');
+        if (layout === 'fluid') {
+            targets.removeClass('layout-centered');
+            toggleBtn.html('<i class="fas fa-compress me-1"></i> Center Layout');
+        } else { // centered
+            targets.addClass('layout-centered');
+            toggleBtn.html('<i class="fas fa-expand me-1"></i> Full Screen');
+        }
+    }
+
+    let currentLayout = localStorage.getItem('report-layout') || 'centered';
+    applyLayout(currentLayout);
+
+    toggleBtn.on('click', function() {
+        currentLayout = (currentLayout === 'centered') ? 'fluid' : 'centered';
+        localStorage.setItem('report-layout', currentLayout);
+        applyLayout(currentLayout);
+    });
+
+    // Re-apply layout on AJAX completes (for dynamically loaded tabs)
+    $(document).ajaxComplete(function() {
+        const savedLayout = localStorage.getItem('report-layout') || 'centered';
+        // Update state variable in case it was changed in another tab.
+        currentLayout = savedLayout;
+        applyLayout(savedLayout);
+    });
+});
+</script>
+{% endblock %}

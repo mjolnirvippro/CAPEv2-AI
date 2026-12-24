@@ -1,0 +1,26 @@
+[Unit]
+Description=Suricata IDS/IDP daemon (CAPE Unix socket mode)
+After=network.target
+Requires=network.target
+Documentation=man:suricata(8) man:suricatasc(8)
+Documentation=https://docs.suricata.io/
+
+[Service]
+Type=simple
+#Environment=LD_PREDLOAD=/usr/lib/libtcmalloc_minimal.so.4
+#Environment=CFG=/etc/suricata/suricata.yaml
+#CapabilityBoundingSet=CAP_NET_ADMIN
+User=cape
+Group=suricata
+RuntimeDirectory=suricata
+RuntimeDirectoryMode=0750
+PIDFile=/run/suricata/suricata.pid
+ExecStart=/usr/bin/suricata --unix-socket=/run/suricata/suricata-command.socket -c /etc/suricata/suricata.yaml --pidfile /run/suricata/suricata.pid
+ExecReload=/usr/bin/suricatasc -c reload-rules /run/suricata/suricata-command.socket
+ExecStop=/usr/bin/suricatasc -c shutdown /run/suricata/suricata-command.socket
+Restart=on-failure
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,44 @@
+name: Python tests on windows
+
+env:
+  COLUMNS: 120
+
+on:
+  push:
+    branches: [ master, staging ]
+  pull_request:
+    branches: [ master, staging ]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.14"]
+        architecture: ["x86", "x64"]
+
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }} (${{ matrix.architecture }})
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+          architecture: ${{ matrix.architecture }}
+
+      - name: Install dependencies
+        run: pip install --upgrade pytest requests
+
+      - name: Run analyzer unit tests
+        run: |
+          cd analyzer/windows
+          pytest -v .
+
+      - name: Run agent unit tests
+        run: |
+          cd agent
+          pytest -v .

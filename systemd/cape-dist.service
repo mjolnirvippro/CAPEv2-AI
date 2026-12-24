@@ -1,0 +1,18 @@
+[Unit]
+Description=CAPE distributed
+Documentation=https://github.com/kevoreilly/CAPEv2
+Wants=network-online.target
+After=network-online.target postgresql.service pgbouncer.service cape-fstab.service
+
+[Service]
+SyslogIdentifier=cape-dist
+WorkingDirectory=/opt/CAPEv2/utils/
+ExecStart=/usr/local/bin/uv run --no-sync python dist.py -ef
+User=cape
+Group=cape
+Restart=always
+RestartSec=10
+LimitNOFILE=100000
+
+[Install]
+WantedBy=multi-user.target

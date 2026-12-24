@@ -1,0 +1,105 @@
+<script src="{{ STATIC_URL }}js/hexdump.js"></script>
+<section id="tcp" class="tcpudp">
+    <div class="card bg-dark border-secondary">
+        <div class="card-header border-secondary">
+            <h5 class="mb-0 text-white"><i class="fas fa-network-wired me-2 text-info"></i>TCP Connections</h5>
+        </div>
+        {% if network.tcp %}
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-dark table-striped table-bordered" style="width: 100%;margin-left: auto;margin-right: auto;">
+                            <tr>
+                                <th>Source</th>
+                                <th>Source Port</th>
+                                <th>Destination</th>
+                                <th>Destination Port</th>
+                                {% if settings.NETWORK_PROC_MAP %} <th>Process Name (PID)</th> {% endif %}
+                            </tr>
+                            {% for p in network.tcp %}
+                                <tr class="connrow" data="{{p.src}},{{p.sport}},{{p.dst}},{{p.dport}},tcp">
+                                    <td>{{p.src}} {% if p.source == "behavior" %}<span class="badge bg-primary">behavior</span>{% elif p.source == "js_log" %}<span class="badge bg-primary">js</span>{% endif %}</td>
+                                    <td>{{p.sport}}</td>
+                                    <td>{{p.dst}}
+                                        {% if network.iplookups %}
+                                            {{ network.iplookups|get_item:p.dst }}
+                                        {% endif %}
+                                        </td>
+                                    <td>{{p.dport}}</td>
+                                    {% if settings.NETWORK_PROC_MAP %}
+                                        <td>
+                                            {% if p.process_name %}
+                                                <span class="badge bg-warning text-dark">{{ p.process_name }}{% if p.process_id %} ({{ p.process_id }}){% endif %}</span>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                        </table>
+                    </div>
+                    <div class="stream col-md-6"></div>
+                </div>
+            </div>
+        {% else %}
+            <div class="card-body">
+                <div class="alert alert-info">No TCP connections recorded.</div>
+            </div>
+        {% endif %}
+    </div>
+</section>
+<script type='text/javascript'>
+$(function () {
+    $("section.tcpudp table tr.connrow").click(function(e) {
+        var $section = $(this).closest("section");
+
+        $section.find("table tr.connrow").removeClass("row-active");
+        $(this).addClass("row-active");
+
+        var choice = $(this).closest('tr').attr('data');
+
+        fetch("/analysis/{{id}}/pcapstream/" + choice + "/", {
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        })
+            .then(function(response) {
+                if (!response.ok) {
+                    throw new Error("HTTP " + response.status);
+                }
+                var contentType = response.headers.get("content-type") || "";
+                if (contentType.indexOf("application/json") === -1) {
+                    throw new Error("Unexpected response type");
+                }
+                return response.json();
+            })
+            .then(function(data) {
+                var out = $("<ul class=\"tcp-flow\">");
+                var first = undefined;
+                for (var i in data) {
+                    var p = data[i];
+                    var tuple = p.src + ":" + p.sport + " &rarr; " + p.dst + ":" + p.dport;
+
+                    if (first == undefined) first = tuple;
+                    var tcpclass, icon;
+                    if (first != tuple) {
+                        tcpclass = "tcp-in";
+                        icon = "<i class=\"fa fa-chevron-down\" title=\"Inbound\"></i>";
+                    } else {
+                        tcpclass = "tcp-out";
+                        icon = "<i class=\"fa fa-chevron-up\" title=\"Outbound\"></i>";
+                    }
+
+                    var li = $("<li class=\"" + tcpclass + "\">" + icon + tuple + "</li>").append("<pre>" + hexy(base64.decode(p.raw)) + "</pre>");
+                    out.append(li);
+                }
+                $section.find("div.stream").html(out);
+            })
+            .catch(function() {
+                $section.find("div.stream").html("Error loading data. Please reload the page and if the error persists contact us.");
+            });
+    });
+    // autoload first one
+    var $row = $("section#tcp table tr.connrow").first().click();
+    var $row = $("section#udp table tr.connrow").first().click();
+})
+</script>

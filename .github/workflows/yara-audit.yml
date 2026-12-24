@@ -1,0 +1,30 @@
+name: YARA tests
+
+on:
+  schedule:
+  - cron: '0 8 * * 1'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python-version: ["3.14"]
+
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v7
+
+      - name: Checkout test files repo
+        uses: actions/checkout@v7
+        with:
+          repository: CAPESandbox/CAPE-TestFiles
+          path: tests/data/
+
+      - uses: ./.github/actions/python-setup/
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: uv run python -m pytest tests/test_yara.py tests/test_yara_x_thread_affinity.py -s --import-mode=append

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Secrets / local config
+.env
+*.env
+!.env.example
+
+# Runtime artifacts — never commit
+storage/
+logs/
+rea_raw/
+analysis.json
+state.json
+request.json
+approval.json
+rea_reject.json
+*.log
+
+# OS/editor
+.DS_Store
+Thumbs.db

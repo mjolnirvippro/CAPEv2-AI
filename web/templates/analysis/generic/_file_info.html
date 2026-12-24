@@ -1,0 +1,663 @@
+{% load key_tags %}
+{% load analysis_tags %}
+
+<div id="file-info-{{file.sha256}}" class="card bg-dark border-secondary mb-3">
+    <div class="card-header border-secondary d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 text-white"><i class="fas fa-file-alt me-2 text-info"></i> File Information</h5>
+        <div class="d-flex align-items-center">
+            <i id="indicator-{{file.sha256}}" class="fas fa-spinner fa-spin htmx-indicator me-2 text-warning" style="display: none;"></i>
+            {% if file.dropdir %}
+                <a href="{% url "file" tab_name id file.dropdir %}" class="btn btn-sm btn-outline-light"><i class="fas fa-download"></i> Download</a>
+            {% else %}
+                <div class="btn-group btn-group-sm">
+                    {% if not config.zipped_download %}
+                        <a href="{% url "file" tab_name id file.sha256 %}" class="btn btn-outline-light" data-bs-toggle="tooltip" title="Download file"><i class="fas fa-download"></i></a>
+                    {% endif %}
+                    <a href="{% url "file" tab_name|add:"zip" id file.sha256 %}" class="btn btn-outline-light" data-bs-toggle="tooltip" title="Download password-protected archive"><i class="fas fa-file-archive"></i></a>
+                    <a href="/submit/resubmit/{{id}}/{{file.sha256}}/" class="btn btn-outline-light" data-bs-toggle="tooltip" title="Resubmit"><i class="fas fa-sync"></i></a>
+                    {% if config.vtupload and analysis.info.tlp != "Red" %}
+                        <a href="{% url "vtupload" tab_name id file.name file.sha256 %}" class="btn btn-outline-danger" data-bs-toggle="tooltip" title="Upload to VirusTotal"><i class="fas fa-cloud-upload-alt"></i> VT</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark table-striped mb-0" style="table-layout: fixed;">
+            {% if source_url %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Downloaded From</th>
+                <td class="text-break">{{source_url|escape}}</td>
+            </tr>
+            {% endif %}
+
+            {% if file.note %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Note</th>
+                <td class="text-break"><strong>{{file.note}}</strong></td>
+            </tr>
+            {% endif %}
+
+            {% if file.cape_type %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Type</th>
+                <td><strong>{{file.cape_type}}</strong></td>
+            </tr>
+            {% endif %}
+
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">File Name</th>
+                <td class="text-break">
+                    {% for name in file.name|str2list %}
+                        <div><strong>{{name}}</strong></div>
+                    {% endfor %}
+                </td>
+            </tr>
+
+            {% if file.type %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">File Type</th>
+                <td>{{file.type}}</td>
+            </tr>
+            {% endif %}
+
+            {% if file.guest_paths and tab_name == "dropped" %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Associated Filenames</th>
+                <td class="text-break">
+                    {% for path in file.guest_paths|str2list %}
+                        <div>{{path}}</div>
+                    {% endfor %}
+                </td>
+            </tr>
+            {% endif %}
+
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">File Size</th>
+                <td>{{file.size}} bytes</td>
+            </tr>
+
+            {% if file.extracted_from %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Extracted From</th>
+                <td class="font-monospace text-break">{% if tab_name == "CAPE" %}<a href="#file-info-{{file.extracted_from}}" class="text-info text-decoration-none">{{file.extracted_from}}</a>{% else %}{{file.extracted_from}}{% endif %}</td>
+            </tr>
+            {% endif %}
+
+            {% if file.module_path and file.process_path != file.module_path %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Module Path</th>
+                <td class="text-break">{{file.module_path}}</td>
+            </tr>
+            {% endif %}
+
+            <!-- Advanced Process Info -->
+            {% if file.cape_type_code == 8 or file.cape_type_code == 9 %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Virtual Address</th>
+                    <td>{{file.virtual_address}}</td>
+                </tr>
+            {% endif %}
+            {% if file.dump_trigger %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Dump Trigger</th>
+                    <td><code>{{file.dump_trigger}}</code></td>
+                </tr>
+            {% endif %}
+            {% if file.cape_type_code == 5 %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Section Handle</th>
+                    <td>{{file.section_handle}}</td>
+                </tr>
+            {% endif %}
+            {% if file.cape_type_code == 3 or file.cape_type_code == 4 %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Target Process</th>
+                    <td>{{file.target_process}} (PID: {{file.target_pid}})</td>
+                </tr>
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Target Path</th>
+                    <td class="text-break">{{file.target_path}}</td>
+                </tr>
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Injecting Process</th>
+                    <td>{{file.process_name}} (PID: {{file.pid}})</td>
+                </tr>
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Path</th>
+                    <td class="text-break">{{file.process_path}}</td>
+                </tr>
+            {% else %}
+                {% if file.process_name %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Process</th>
+                    <td>{{file.process_name}} {% if file.pid %}(PID: {{file.pid}}){% endif %}</td>
+                </tr>
+                {% endif %}
+                {% if file.process_path %}
+                <tr>
+                    <th class="text-end text-info" style="width: 15%;">Path</th>
+                    <td class="text-break">{{file.process_path}}</td>
+                </tr>
+                {% endif %}
+            {% endif %}
+
+            <!-- Hashes -->
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">MD5</th>
+                <td class="text-monospace">{{file.md5}}</td>
+            </tr>
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">SHA1</th>
+                <td class="text-monospace">{{file.sha1}}</td>
+            </tr>
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">SHA256</th>
+                <td class="text-monospace">
+                    {{file.sha256}}
+                    <span class="ms-2">
+                        {% ext_lookup "vt" file.sha256 "file" label="VT" %}
+                        {% ext_lookup "mwdb" file.sha256 label="MWDB" %}
+                        {% ext_lookup "bazaar" file.sha256 label="Bazaar" %}
+                    </span>
+                </td>
+            </tr>
+            {% if file.sha3_384 %}
+            <tr>
+                <th class="text-end text-info">SHA3-384</th>
+                <td class="text-monospace text-break">{{file.sha3_384}}</td>
+            </tr>
+            {% endif %}
+            {% if file.rh_hash %}
+            <tr>
+                <th class="text-end text-info">RichHeader Hash</th>
+                <td class="text-monospace">{{file.rh_hash}}</td>
+            </tr>
+            {% endif %}
+            <tr>
+                <th class="text-end text-info">CRC32</th>
+                <td class="text-monospace">{{file.crc32}}</td>
+            </tr>
+            {% if file.tlsh %}
+            <tr>
+                <th class="text-end text-info">TLSH</th>
+                <td class="text-monospace text-break">{{file.tlsh}}</td>
+            </tr>
+            {% endif %}
+            <tr>
+                <th class="text-end text-info">Ssdeep</th>
+                <td class="text-monospace text-break">{{file.ssdeep}}</td>
+            </tr>
+
+            <!-- External Tools -->
+            {% if file.clamav %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">ClamAV</th>
+                <td>
+                    <ul class="list-unstyled mb-0">
+                    {% for sign in file.clamav %}
+                        <li><span class="badge bg-danger">{{sign}}</span></li>
+                    {% endfor %}
+                    </ul>
+                </td>
+            </tr>
+            {% endif %}
+
+            {% if file.yara %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">
+                    {% if config.yara_detail %}
+                        <a class="btn btn-sm btn-outline-light" data-bs-toggle="collapse" href="#yara_{{file.sha256}}" role="button"><i class="fas fa-file-code"></i> Yara</a>
+                    {% else %}
+                        Yara
+                    {% endif %}
+                </th>
+                <td>
+                    <ul class="list-unstyled mb-0">
+                    {% for sign in file.yara %}
+                        <li>
+                            <a href="/analysis/search/yaraname:{{sign.name}}" class="text-warning fw-bold">{{sign.name}}</a>
+                            <span class="text-white-50">- {{sign.meta.description}}</span>
+                            {% if sign.meta.author %} <small class="text-white-50">({{sign.meta.author}})</small>{% endif %}
+                        </li>
+                    {% endfor %}
+                    </ul>
+                </td>
+            </tr>
+            {% endif %}
+
+            {% if file.cape_yara %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">
+                    {% if config.yara_detail %}
+                        <a class="btn btn-sm btn-outline-light" data-bs-toggle="collapse" href="#capeyara_{{file.sha256}}" role="button"><i class="fas fa-file-signature"></i> CAPE Yara</a>
+                    {% else %}
+                        CAPE Yara
+                    {% endif %}
+                </th>
+                <td>
+                    <ul class="list-unstyled mb-0">
+                    {% for sign in file.cape_yara %}
+                        <li>
+                            <a href="/analysis/search/capeyara:{{sign.name}}" class="text-info fw-bold">{{sign.name}}</a>
+                            {% if sign.meta.cape_type %} <span class="badge bg-dark">{{sign.meta.cape_type}}</span>{% endif %}
+                        </li>
+                    {% endfor %}
+                    </ul>
+                </td>
+            </tr>
+            {% endif %}
+
+            {# similarity-inline-rows-v4 BEGIN #}
+            {% if file.code_similarity_matches or file.kesakode.msg %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Code Similarity</th>
+                <td>
+                    {% if file.code_similarity_matches %}
+                    <ul class="list-unstyled mb-0">
+                    {% for m in file.code_similarity_matches %}
+                        <li>
+                            {% if m.family %}
+                                <a href="/analysis/search/detection:{{m.family}}" class="badge bg-danger text-decoration-none me-1">{{m.family}}</a>
+                            {% else %}
+                                <span class="badge bg-secondary me-1">unlabelled</span>
+                            {% endif %}
+                            <span class="{% if m.similarity >= 80 %}text-danger{% elif m.similarity >= 50 %}text-warning{% else %}text-muted{% endif %} fw-bold me-2">{{ m.similarity }}%</span>
+                            {% if m.low_confidence %}<span class="badge bg-warning text-dark me-2" title="Below minimum_similarity; best available match">low</span>{% endif %}
+                            {% if m.sample_sha256 %}<span class="text-muted font-monospace small me-2">{{ m.sample_sha256 }}</span>{% endif %}
+                            <span class="badge bg-dark border border-secondary">{{ m.engine }}</span>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                    {% endif %}
+                    {% if file.kesakode.msg %}
+                        <span class="text-muted small">{{ file.kesakode.msg }}</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endif %}
+            {# similarity-inline-rows-v4 END #}
+            {% if file.trid %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">TriD</th>
+                <td>
+                    <ul class="list-unstyled mb-0">
+                        {% for str in file.trid %}<li>{{str}}</li>{% endfor %}
+                    </ul>
+                </td>
+            </tr>
+            {% endif %}
+
+            {% if file.die %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Detect It Easy</th>
+                <td>
+                    <ul class="list-unstyled mb-0">
+                        {% for str in file.die %}<li>{{str}}</li>{% endfor %}
+                    </ul>
+                </td>
+            </tr>
+            {% endif %}
+
+            {% if file.magika %}
+            <tr>
+                <th class="text-end text-info" style="width: 15%;">Magika File Type</th>
+                <td class="text-break">
+                    {{file.magika.description|default:file.magika.label}}
+                    <a href="/analysis/search/magika:{{file.magika.label}}" class="badge bg-secondary ms-1 text-decoration-none">{{file.magika.label}}</a>
+                    {% if file.magika.mime_type %}<span class="badge bg-secondary ms-1">{{file.magika.mime_type}}</span>{% endif %}
+                    {% if file.magika.score %}
+                        <span class="badge {% if file.magika.low_confidence %}bg-warning text-dark{% else %}bg-success{% endif %} ms-1"
+                              data-bs-toggle="tooltip"
+                              title="{% if file.magika.low_confidence %}Model confidence, below the configured min_score{% else %}Model confidence{% endif %}">{{file.magika.score}}</span>
+                    {% endif %}
+                    {% if file.magika.dl_label %}
+                        <span class="badge bg-dark border border-secondary ms-1" data-bs-toggle="tooltip" title="Raw model guess before {{file.magika.overwrite_reason}} override">raw: {{file.magika.dl_label}}</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endif %}
+
+            {% if file.static_shellcode_check %}
+            {% with sc=file.static_shellcode_check %}
+            <tr>
+                <th class="text-end text-info">Shellcode Check</th>
+                <td>
+                    {% if sc.verdict == "shellcode" %}<span class="badge bg-danger">Confirmed shellcode</span>
+                    {% elif sc.verdict == "likely" %}<span class="badge bg-warning text-dark">Likely shellcode</span>
+                    {% elif sc.verdict == "code" %}<span class="badge bg-info text-dark">Valid code</span>
+                    {% elif sc.verdict == "trampoline" %}<span class="badge bg-secondary">Hook/trampoline stub</span>
+                    {% elif sc.verdict == "image" %}<span class="badge bg-secondary">Image: {{sc.reason}}</span>
+                    {% elif sc.verdict == "unavailable" %}<span class="badge bg-secondary">Unavailable{% if sc.error %}: {{sc.error}}{% endif %}</span>
+                    {% else %}<span class="badge bg-secondary">Data (not code){% if sc.reason %}: {{sc.reason}}{% endif %}</span>{% endif %}
+                    {% if sc.verdict != "data" and sc.verdict != "image" and sc.verdict != "unavailable" %}
+                        {% if sc.arch %}<span class="badge bg-dark border border-secondary">{{sc.arch}}</span>{% endif %}
+                        {% if sc.pic == "yes" %}<span class="badge bg-dark border border-success">PIC</span>
+                        {% elif sc.pic == "no" %}<span class="badge bg-dark border border-secondary">position-dependent</span>{% endif %}
+                    {% endif %}
+                    {% if sc.encoder %}<span class="badge bg-info text-dark me-1">encoder: {{sc.encoder.name}}</span>{% endif %}
+                    {% for fw in sc.frameworks %}<span class="badge bg-warning text-dark me-1">{{fw.label|default:fw.name}}</span>{% endfor %}
+                    {% for ind in sc.indicators|slice:":6" %}<span class="badge bg-dark border {% if ind.confidence == "high" %}border-primary{% elif ind.confidence == "medium" %}border-info{% else %}border-secondary text-white-50{% endif %} me-1">{{ind.name}}</span>{% endfor %}
+                    {% if sc.indicators|length > 6 %}<span class="badge bg-dark border border-secondary text-white-50 me-1">+{{sc.indicators|length|add:"-6"}} more</span>{% endif %}
+                    {% for rg in sc.regions %}{% if rg.status == "verified" and not rg.framework %}<span class="badge bg-danger me-1">{{rg.start}}{% if rg.end %}-{{rg.end}}{% endif %} decodes to {% if rg.result_type == "pe" %}PE{% elif rg.result_type == "lowentropy" %}data{% else %}{{rg.result_type}}{% endif %}</span>{% endif %}{% endfor %}
+                    {% if sc.extracted %}<span class="badge bg-warning text-dark me-1">{{sc.extracted|length}} payload{{sc.extracted|length|pluralize}} extracted</span>{% endif %}
+                </td>
+            </tr>
+            {% endwith %}
+            {% endif %}
+        </table>
+    </div>
+
+    <!-- Extended Analysis Tools Buttons -->
+    {% if not file.dropdir %}
+    <div class="card-footer bg-dark border-secondary">
+        <div class="d-flex flex-wrap justify-content-start align-items-center">
+            <span class="me-3 text-white-50 mb-2">Tools:</span>
+
+            {% if file.pe %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#pe_{{file.sha256}}">PE</a>{% endif %}
+            {% if file.dotnet %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#dotnet_{{file.sha256}}">.NET</a>{% endif %}
+            {% if file.pdf %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#pdf_{{file.sha256}}">PDF</a>{% endif %}
+            {% if file.lnk %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#lnk_{{file.sha256}}">LNK</a>{% endif %}
+            {% if file.rdp %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#rdp_{{file.sha256}}">RDP</a>{% endif %}
+            {% if file.java %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#java_{{file.sha256}}">Java</a>{% endif %}
+            {% if file.office %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#office_{{file.sha256}}">Office</a>{% endif %}
+            {% if file.msi %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#msi_{{file.sha256}}"> MSI</a>{% endif %}
+            {% if file.malcat %}<a class="btn btn-sm btn-outline-info me-2 mb-2" data-bs-toggle="collapse" href="#malcat_{{file.sha256}}">Malcat</a>{% endif %}
+
+            {% if config.flare_capa %}
+                {% if not file.flare_capa and on_demand.flare_capa %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "flare_capa" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "flare_capa" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: CAPA</a>
+                {% elif file.flare_capa %}
+                    <a class="btn btn-sm btn-outline-warning me-2 mb-2" data-bs-toggle="collapse" href="#flare_capa_{{file.sha256}}">View CAPA</a>
+                {% endif %}
+            {% endif %}
+            {% if on_demand.kesakode and not file.kesakode %}
+                <a class="btn btn-sm btn-secondary me-2 mb-2"
+                   href="{% url "on_demand" "kesakode" id tab_name file.sha256 %}"
+                   hx-get="{% url "on_demand" "kesakode" id tab_name file.sha256 %}"
+                   hx-target="#file-info-{{file.sha256}}"
+                   hx-swap="outerHTML"
+                   hx-indicator="#indicator-{{file.sha256}}">Kesakode lookup</a>
+            {% endif %}
+
+            {% if file.static_shellcode_check %}
+                <a class="btn btn-sm btn-outline-danger me-2 mb-2" data-bs-toggle="collapse" href="#shellcode_check_{{file.sha256}}">Shellcode Analysis</a>
+            {% elif config.static_shellcode_check and on_demand.static_shellcode_check %}{% if file.cape_type_code == 4 or file.cape_type_code == 9 or file.cape_type_code == 8197 or file.sha256 == analysis.target.file.sha256 and analysis.info.package == "shellcode" or file.sha256 == analysis.target.file.sha256 and analysis.info.package == "shellcode_x64" %}
+                <a class="btn btn-sm btn-secondary me-2 mb-2"
+                   href="{% url "on_demand" "static_shellcode_check" id tab_name file.sha256 %}"
+                   hx-get="{% url "on_demand" "static_shellcode_check" id tab_name file.sha256 %}"
+                   hx-target="#file-info-{{file.sha256}}"
+                   hx-swap="outerHTML"
+                   hx-indicator="#indicator-{{file.sha256}}">Extract: Shellcode Analysis</a>
+            {% endif %}{% endif %}
+
+            {% if config.strings %}
+                {% if "strings" not in file %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "strings" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "strings" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: Strings</a>
+                {% elif file.strings %}
+                    <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#strings_{{file.sha256}}">Strings</a>
+                {% endif %}
+            {% endif %}
+
+            {% if config.floss %}
+                {% if not file.floss %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "floss" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "floss" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: Floss</a>
+                {% else %}
+                    <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#floss_{{file.sha256}}">Floss</a>
+                {% endif %}
+            {% endif %}
+
+            {% if config.bingraph %}
+                {% if not graphs.bingraph.content|getkey:file.sha256 and on_demand.bingraph %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "bingraph" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "bingraph" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: BinGraph</a>
+                {% else %}
+                    <a class="btn btn-sm btn-outline-light me-2 mb-2" href="{% url "file_nl" "bingraph" id file.sha256 %}">BinGraph</a>
+                {% endif %}
+            {% endif %}
+
+            {% if config.vba2graph %}
+                {% if not graphs.vba2graph.content|getkey:file.sha256 and on_demand.vba2graph %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "vba2graph" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "vba2graph" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: VBA2Graph</a>
+                {% endif %}
+            {% endif %}
+
+            {% if config.xlsdeobf %}
+                {% if not file.office.XLMMacroDeobfuscator and on_demand.xlsdeobf %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "xlsdeobf" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "xlsdeobf" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: XLMDeobf</a>
+                {% endif %}
+            {% endif %}
+
+            {% if config.virustotal %}
+                {% if not file.virustotal and on_demand.virustotal %}
+                    <a class="btn btn-sm btn-secondary me-2 mb-2" 
+                       href="{% url "on_demand" "virustotal" id tab_name file.sha256 %}"
+                       hx-get="{% url "on_demand" "virustotal" id tab_name file.sha256 %}"
+                       hx-target="#file-info-{{file.sha256}}"
+                       hx-swap="outerHTML"
+                       hx-indicator="#indicator-{{file.sha256}}">Extract: VT</a>
+                {% endif %}
+            {% endif %}
+
+            {% if file.data %}
+                <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#text_{{file.sha256}}">Text</a>
+            {% endif %}
+
+            {% if file.decoded_files %}
+                <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#decoded_files_{{file.sha256}}">{{file.decoded_files_tool}}</a>
+            {% endif %}
+
+            {% if file.extracted_files %}
+                <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#extracted_files_{{file.sha256}}">{{file.extracted_files_tool|default:"Extracted Files"}}</a>
+            {% endif %}
+
+            {% if file.selfextract %}
+                {% for name, details in file.selfextract.items %}
+                    <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#selfextract_{{file.sha256}}_{{name|slugify}}">Extract: {{name}}</a>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Collapsible Sections -->
+    <div class="mb-4">
+        {% if file.malcat %}
+            <div class="collapse mb-3" id="malcat_{{file.sha256}}">
+                <div class="card bg-dark border-secondary">
+                    <div class="card-header border-secondary"><h6 class="mb-0 text-white">Malcat</h6></div>
+                    <div class="card-body">
+                        {% if file.malcat.anomalies %}
+                            <h6 class="text-white-50">Anomalies ({{ file.malcat.anomalies|length }})</h6>
+                            <table class="table table-sm table-dark table-striped mb-0">
+                                <thead><tr><th>Anomaly</th><th>Category</th><th>Locations</th></tr></thead>
+                                <tbody>
+                                {% for anom in file.malcat.anomalies %}
+                                    <tr>
+                                        <td>{{ anom.label }}</td>
+                                        <td>{{ anom.category }}</td>
+                                        <td>
+                                            {% for loc in anom.locations %}
+                                                <div>
+                                                    <code>{{ loc.address }}</code>{% if loc.function %} <span class="text-info">{{ loc.function }}{% if loc.function_offset %}+{{ loc.function_offset }}{% endif %}</span>{% endif %}{% if loc.size %} <span class="text-white-50">({{ loc.size }} bytes)</span>{% endif %}
+                                                </div>
+                                            {% endfor %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        {% else %}
+                            No significant results.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.flare_capa %}
+            <div class="collapse mb-3" id="flare_capa_{{file.sha256}}">
+                <div class="card bg-dark border-secondary">
+                    <div class="card-header border-secondary"><h6 class="mb-0 text-white">CAPA Results</h6></div>
+                    <div class="card-body">
+                        {% if file.flare_capa.CAPABILITY or file.flare_capa.ATTCK or file.flare_capa.MBC %}
+                            {% if file.flare_capa.CAPABILITY %}{{ file.flare_capa|flare_capa_capability }}{% endif %}
+                            {% if file.flare_capa.ATTCK %}{{ file.flare_capa|flare_capa_attck }}{% endif %}
+                            {% if file.flare_capa.MBC %}{{ file.flare_capa|flare_capa_mbc }}{% endif %}
+                        {% else %}
+                            No significant results.
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if graphs.vba2graph.enabled and graphs.vba2graph.content|getkey:file.sha256 %}
+            <div class="card bg-dark border-secondary mb-3">
+                <div class="card-body text-center">{{ graphs.vba2graph.content|getkey:file.sha256|safe }}</div>
+            </div>
+        {% endif %}
+
+        {% if file.virustotal %}
+            <div class="mb-3">{% include "analysis/generic/_virustotal.html" %}</div>
+        {% endif %}
+
+        {% if file.misp.event_link %}
+            <div class="mb-3">{% include "analysis/generic/_misp.html" %}</div>
+        {% endif %}
+
+        {% if file.strings %}
+            <div class="collapse mb-3" id="strings_{{file.sha256}}">
+                <div class="card bg-dark border-secondary text-white">
+                    <div class="card-header"><h6 class="mb-0 text-white-50">Strings</h6></div>
+                    <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                        <pre class="mb-0 text-light small">{% for string in file.strings %}{{string}}<br>{% endfor %}</pre>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.dotnet_strings %}
+            <div class="collapse mb-3" id="dotnet_strings_{{file.sha256}}">
+                <div class="card bg-dark text-white">
+                    <div class="card-header"><h6 class="mb-0">.NET Strings</h6></div>
+                    <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                        <pre class="mb-0 text-light small">{% for string in file.dotnet_strings %}{{string}}<br>{% endfor %}</pre>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.data %}
+            <div class="collapse mb-3" id="text_{{file.sha256}}">
+                <div class="card bg-dark text-white">
+                    <div class="card-header"><h6 class="mb-0">Extracted Text</h6></div>
+                    <div class="card-body">
+                        <pre class="mb-0 text-light small">{{file.data|escape}}</pre>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.decoded_files %}
+            <div class="collapse mb-3" id="decoded_files_{{file.sha256}}">
+                <div class="card bg-dark text-white">
+                    <div class="card-header"><h6 class="mb-0">Decoded File Content</h6></div>
+                    <div class="card-body">
+                        <pre class="mb-0 text-light small">{{file.decoded_files|escape}}</pre>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.extracted_files %}
+            <div class="collapse mb-3" id="extracted_files_{{file.sha256}}">
+                <div class="card bg-dark border-secondary">
+                    <div class="card-header border-secondary"><h6 class="mb-0 text-white">Extracted Files</h6></div>
+                    <div class="card-body">
+                        {% for sub_file in file.extracted_files %}
+                            {% if tab_name == "static" %}
+                                {% include "analysis/generic/_file_info.html" with file=sub_file tab_name="dropped" %}
+                            {% else %}
+                                {% include "analysis/generic/_file_info.html" with file=sub_file %}
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if file.selfextract %}
+            {% for name, details in file.selfextract.items %}
+                <div class="collapse mb-3" id="selfextract_{{file.sha256}}_{{name|slugify}}">
+                    <div class="card bg-dark border-secondary">
+                        <div class="card-header border-secondary"><h6 class="mb-0 text-white">Archive: {{name}}</h6></div>
+                        <div class="card-body">
+                            {% if details.password %}
+                                <div class="alert alert-info">Password: <strong>{{details.password}}</strong></div>
+                            {% endif %}
+                            {% for sub_file in details.extracted_files %}
+                                {% if tab_name == "static" %}
+                                    {% include "analysis/generic/_file_info.html" with file=sub_file tab_name="dropped" %}
+                                {% else %}
+                                    {% include "analysis/generic/_file_info.html" with file=sub_file %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- Collapsible Includes -->
+        {% if config.yara_detail and file.yara %} <div class="collapse mb-3" id="yara_{{file.sha256}}"> {% include "analysis/generic/_yara.html" %}</div>{% endif %}
+        {% if config.yara_detail and file.cape_yara %} <div class="collapse mb-3" id="capeyara_{{file.sha256}}"> {% include "analysis/generic/_capeyara.html" %}</div>{% endif %}
+        {% if file.pe %} <div class="collapse mb-3" id="pe_{{file.sha256}}"> {% include "analysis/generic/_pe.html" %}</div>{% endif %}
+        {% if file.static_shellcode_check %} <div class="collapse{% if expand_service == "static_shellcode_check" %} show{% endif %} mb-3" id="shellcode_check_{{file.sha256}}"> {% include "analysis/generic/_shellcode_check.html" %}</div>{% endif %}
+        {% if file.dotnet %} <div class="collapse mb-3" id="dotnet_{{file.sha256}}"> {% include "analysis/generic/_dotnet.html" %}</div>{% endif %}
+        {% if file.pdf %} <div class="collapse mb-3" id="pdf_{{file.sha256}}"> {% include "analysis/generic/_pdf.html" %}</div>{% endif %}
+        {% if file.lnk %} <div class="collapse mb-3" id="lnk_{{file.sha256}}"> {% include "analysis/generic/_lnk.html" %}</div>{% endif %}
+        {% if file.rdp %} <div class="collapse mb-3" id="rdp_{{file.sha256}}"> {% include "analysis/generic/_rdp.html" %}</div>{% endif %}
+        {% if file.java %} <div class="collapse mb-3" id="java_{{file.sha256}}"> {% include "analysis/generic/_java.html" %}</div>{% endif %}
+        {% if file.office %} <div class="collapse mb-3" id="office_{{file.sha256}}"> {% include "analysis/generic/_office.html" %}</div>{% endif %}
+        {% if file.office.XLMMacroDeobfuscator %} <div class="collapse mb-3" id="xlmmacro_{{file.sha256}}"> {% include "analysis/generic/_xlmmacro.html" %}</div>{% endif %}
+        {% if file.floss %} <div class="collapse mb-3" id="floss_{{file.sha256}}"> {% include "analysis/generic/_floss.html" %}</div>{% endif %}
+        {% if file.msi %} <div class="collapse mb-3" id="msi_{{file.sha256}}"> {% include "analysis/generic/_msi.html" %}</div></br>{% endif %}
+
+        {% if graphs.bingraph.enabled and graphs.bingraph.content|getkey:file.sha256 %}
+            <div class="card bg-dark border-secondary mb-3">
+                <div class="card-body text-center">{{ graphs.bingraph.content|getkey:file.sha256|safe }}</div>
+            </div>
+        {% endif %}
+    </div>
+</div>

@@ -1,0 +1,44 @@
+[Unit]
+Description=CAPEv2 AI sidecar worker (cape.ai)
+Documentation=https://github.com/kevoreilly/CAPEv2
+After=network-online.target cape.service cape-processor.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cape-ai
+Group=cape
+WorkingDirectory=/opt/CAPEv2/cape.ai/worker
+EnvironmentFile=-/opt/CAPEv2/cape.ai/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/local/bin/uv run --no-sync python -m cape_ai
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+KillMode=mixed
+
+# Hardening (least privilege: only ai/ dirs under storage + REA inbox are writable)
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=1G
+CPUQuota=50%
+TasksMax=128
+ReadWritePaths=-/opt/CAPEv2/storage/analyses -/srv/rea/cases
+
+[Install]
+WantedBy=multi-user.target

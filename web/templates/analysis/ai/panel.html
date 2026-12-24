@@ -1,0 +1,350 @@
+{% comment %}
+cape.ai AI Analysis tab fragment (Django autoescape is mandatory for all data).
+No |safe / raw HTML rendering of untrusted evidence or LLM output.
+{% endcomment %}
+<div id="ai-panel"{% if poll %} hx-get="/analysis/ai/{{ task_id }}/" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}
+     style="min-height: 120px;">
+  <div class="alert alert-warning d-flex align-items-center gap-2 mb-3" role="alert">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div>
+      <strong>AI draft — analyst must verify.</strong>
+      Report and REA content may contain text controlled by malware (possible prompt injection).
+      AI output is a suggestion only; do not treat it as a final verdict.
+    </div>
+  </div>
+
+  {% if action_error %}
+    <div class="alert alert-danger" role="alert">{{ action_error }}</div>
+  {% endif %}
+  {% if action_notice %}
+    <div class="alert alert-info" role="alert">{{ action_notice }}</div>
+  {% endif %}
+
+  {% if not task_exists %}
+    <div class="alert alert-secondary">Analysis task was not found.</div>
+  {% else %}
+    {% if tlp_red %}
+      <div class="alert alert-danger" role="alert">
+        TLP:RED — external LLM analysis is blocked for this task (D-004). No report data will be sent to an external model.
+      </div>
+    {% endif %}
+    {% if state_error %}
+      <div class="alert alert-danger" role="alert">
+        <strong>Error ({{ state_error.code }}):</strong> {{ state_error.message }}
+        {% if state_error.retryable %} <span class="badge bg-secondary">retryable</span>{% endif %}
+      </div>
+    {% endif %}
+    {% if state_warnings %}
+      <div class="alert alert-warning" role="alert">
+        <strong>Warnings</strong>
+        <ul class="mb-0 mt-1">
+          {% for warning in state_warnings %}<li>{{ warning }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <form method="post" action="/analysis/ai/{{ task_id }}/run/"
+            hx-post="/analysis/ai/{{ task_id }}/run/" hx-target="#ai-panel" hx-swap="outerHTML" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="mode" value="ai_only">
+        <button type="submit" class="btn btn-primary" {% if not can_run %}disabled{% endif %}>
+          <i class="fas fa-robot me-1"></i> AI Analysis
+        </button>
+      </form>
+      <form method="post" action="/analysis/ai/{{ task_id }}/run/"
+            hx-post="/analysis/ai/{{ task_id }}/run/" hx-target="#ai-panel" hx-swap="outerHTML" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="mode" value="ai_rea">
+        <button type="submit" class="btn btn-outline-primary" {% if not can_run %}disabled{% endif %}>
+          <i class="fas fa-microscope me-1"></i> AI + REA Analysis
+        </button>
+      </form>
+      <span class="badge bg-dark ms-1" id="ai-state-badge">{{ state_name }}</span>
+      {% if state_detail %}<span class="text-muted small">{{ state_detail }}</span>{% endif %}
+    </div>
+
+    {% if not report_exists %}
+      <div class="alert alert-secondary">The CAPE analysis report is not available yet.</div>
+    {% endif %}
+    {% if state_name == "idle" %}
+      <p class="text-muted mb-2">
+        AI runs only when you click a button. TLP:{{ tlp }} — evidence is filtered and redacted before any external LLM call.
+        <strong>AI Analysis</strong> analyzes the report; <strong>AI + REA Analysis</strong> lets the AI request a static REA deep-dive only if the report is insufficient.
+      </p>
+    {% elif state_name == "queued" or is_active %}
+      <div class="d-flex align-items-center gap-2 text-info mb-2">
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        <span>
+          {% if state_name == "queued" %}Queued for the AI worker…
+          {% elif state_name == "running_pass1" %}AI is analyzing the report…
+          {% elif state_name == "rea_approved" %}REA approved — preparing sample staging…
+          {% elif state_name == "running_rea" %}REA is performing static analysis…
+          {% elif state_name == "running_pass2" %}AI is synthesizing REA results…
+          {% else %}Working…{% endif %}
+        </span>
+      </div>
+    {% elif state_name == "blocked" %}
+      <div class="alert alert-secondary">This request was blocked by policy (see error above).</div>
+    {% endif %}
+
+    {% if approval_recorded and state_name == "awaiting_rea_approval" %}
+      <div class="alert alert-info" role="alert">
+        REA approval recorded (by {{ approval.approved_by }} at {{ approval.approved_at }}). Waiting for the worker…
+      </div>
+    {% endif %}
+    {% if rejection_recorded and state_name == "awaiting_rea_approval" %}
+      <div class="alert alert-info" role="alert">
+        REA rejection recorded (by {{ reject.rejected_by }} at {{ reject.rejected_at }}). Waiting for the worker…
+      </div>
+    {% endif %}
+
+    {% if state_name == "awaiting_rea_approval" and proposal %}
+      <div class="card border-info mb-3">
+        <div class="card-header bg-info-subtle"><strong>REA proposal — analyst approval required</strong></div>
+        <div class="card-body">
+          <p class="mb-2">{{ proposal.rationale }}</p>
+          <table class="table table-sm table-bordered mb-2">
+            <tr><th style="width: 22%;">Target kind</th><td>{{ proposal.target.kind }}</td></tr>
+            <tr><th>Target path</th><td><code>{{ proposal.target.path }}</code></td></tr>
+            <tr><th>SHA256</th><td><code>{{ proposal.target.sha256 }}</code> ({{ proposal.target.size }} bytes)</td></tr>
+            <tr><th>Max tool calls</th><td>{{ proposal.max_tool_calls }}</td></tr>
+            <tr><th>Timeout</th><td>{{ proposal.timeout_seconds }}s</td></tr>
+            <tr><th>Proposal hash</th><td><code>{{ proposal.proposal_hash }}</code></td></tr>
+            <tr>
+              <th>Allowed static tools</th>
+              <td>{% for tool in proposal.allowed_tools %}<span class="badge bg-secondary me-1">{{ tool }}</span>{% endfor %}</td>
+            </tr>
+          </table>
+          <p class="mb-1"><strong>Questions for REA</strong></p>
+          <ol class="mb-0">{% for question in proposal.questions %}<li>{{ question }}</li>{% endfor %}</ol>
+        </div>
+        <div class="card-footer d-flex gap-2">
+          {% if can_approve %}
+            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#rea-approve-modal">
+              <i class="fas fa-check me-1"></i> Approve &amp; Run REA
+            </button>
+            <form method="post" action="/analysis/ai/{{ task_id }}/rea-reject/"
+                  hx-post="/analysis/ai/{{ task_id }}/rea-reject/" hx-target="#ai-panel" hx-swap="outerHTML" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="proposal_hash" value="{{ proposal.proposal_hash }}">
+              <button type="submit" class="btn btn-outline-danger">Reject</button>
+            </form>
+          {% else %}
+            <span class="text-muted">Waiting for analyst decision.</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+
+    {% if analysis %}
+      <div class="card mb-3">
+        <div class="card-header"><strong>Analysis result</strong></div>
+        <div class="card-body">
+          <div class="mb-2">
+            <span class="badge bg-{% if analysis.verdict.label == 'malicious' %}danger{% elif analysis.verdict.label == 'suspicious' %}warning text-dark{% elif analysis.verdict.label == 'benign' %}success{% else %}secondary{% endif %} fs-6">
+              {{ analysis.verdict.label }}
+            </span>
+            <span class="badge bg-dark">severity: {{ analysis.verdict.severity }}</span>
+            <span class="badge bg-info text-dark">confidence: {{ analysis.verdict.confidence }}</span>
+            {% if analysis.malware_family.name %}
+              <span class="badge bg-secondary">family: {{ analysis.malware_family.name }} ({{ analysis.malware_family.confidence }})</span>
+            {% endif %}
+          </div>
+          <p class="mb-1"><strong>Verdict rationale:</strong> {{ analysis.verdict.rationale }}</p>
+          <div class="mb-2">
+            <strong>Executive summary</strong>
+            <pre class="border rounded p-2 bg-body-tertiary mb-0" style="white-space: pre-wrap; word-break: break-word;">{{ analysis.executive_summary }}</pre>
+          </div>
+
+          {% if analysis.behavior_chain %}
+            <p class="mb-1"><strong>Behavior chain</strong></p>
+            <ol class="mb-2">
+              {% for step in analysis.behavior_chain %}
+                <li>{{ step.description }}
+                  {% for ref in step.evidence_refs %}<code class="ms-1">{{ ref }}</code>{% endfor %}
+                </li>
+              {% endfor %}
+            </ol>
+          {% endif %}
+
+          {% if analysis.findings %}
+            <p class="mb-1"><strong>Findings</strong></p>
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>ID</th><th>Category</th><th>Claim</th><th>Evidence</th><th>Confidence</th></tr></thead>
+              <tbody>
+              {% for finding in analysis.findings %}
+                <tr>
+                  <td>{{ finding.id }}</td>
+                  <td>{{ finding.category }}</td>
+                  <td>{{ finding.claim }}</td>
+                  <td>{% for ref in finding.evidence_refs %}<code class="me-1">{{ ref }}</code>{% endfor %}</td>
+                  <td>{{ finding.confidence }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          {% endif %}
+
+          {% if analysis.iocs %}
+            <p class="mb-1"><strong>IOCs</strong></p>
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Type</th><th>Value</th><th>Role</th><th>Source</th><th>Confidence</th><th>Evidence</th></tr></thead>
+              <tbody>
+              {% for ioc in analysis.iocs %}
+                <tr>
+                  <td>{{ ioc.type }}</td>
+                  <td><code>{{ ioc.value }}</code></td>
+                  <td>{{ ioc.role }}</td>
+                  <td>{{ ioc.source }}</td>
+                  <td>{{ ioc.confidence }}</td>
+                  <td>{% for ref in ioc.evidence_refs %}<code class="me-1">{{ ref }}</code>{% endfor %}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          {% endif %}
+
+          {% if analysis.mitre_attck %}
+            <p class="mb-1"><strong>MITRE ATT&amp;CK</strong></p>
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Technique</th><th>Name</th><th>Evidence</th></tr></thead>
+              <tbody>
+              {% for technique in analysis.mitre_attck %}
+                <tr>
+                  <td>{{ technique.technique_id }}</td>
+                  <td>{{ technique.name }}</td>
+                  <td>{% for ref in technique.evidence_refs %}<code class="me-1">{{ ref }}</code>{% endfor %}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          {% endif %}
+
+          {% if analysis.config_extraction.summary %}
+            <p class="mb-1"><strong>Config extraction:</strong> {{ analysis.config_extraction.summary }}</p>
+          {% endif %}
+
+          {% if analysis.detection_notes %}
+            <p class="mb-1"><strong>Detection notes (draft)</strong></p>
+            <ul class="mb-2">{% for note in analysis.detection_notes %}<li><strong>{{ note.type }}</strong>: {{ note.content }}</li>{% endfor %}</ul>
+          {% endif %}
+
+          {% if analysis.gaps_and_limitations %}
+            <p class="mb-1"><strong>Gaps &amp; limitations</strong></p>
+            <ul class="mb-2">{% for item in analysis.gaps_and_limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+          {% endif %}
+
+          {% if analysis.analyst_verification_checklist %}
+            <p class="mb-1"><strong>Analyst verification checklist</strong></p>
+            <ul class="mb-2">{% for item in analysis.analyst_verification_checklist %}<li>{{ item }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if analysis.rea %}
+        <div class="card mb-3">
+          <div class="card-header"><strong>REA static analysis</strong> <span class="badge bg-dark">{{ analysis.rea.status }}</span></div>
+          <div class="card-body">
+            {% if analysis.rea.error %}<div class="alert alert-warning mb-2">{{ analysis.rea.error }}</div>{% endif %}
+            {% if analysis.rea.approval %}
+              <p class="mb-1">Approved by <strong>{{ analysis.rea.approval.approved_by }}</strong> at {{ analysis.rea.approval.approved_at }}.</p>
+            {% endif %}
+            {% if analysis.rea.tool_calls %}
+              <table class="table table-sm table-bordered">
+                <thead><tr><th>Tool</th><th>Args</th><th>Duration (ms)</th><th>Result summary</th></tr></thead>
+                <tbody>
+                {% for call in analysis.rea.tool_calls %}
+                  <tr>
+                    <td><code>{{ call.tool }}</code></td>
+                    <td>{{ call.args_summary }}</td>
+                    <td>{{ call.duration_ms }}</td>
+                    <td><pre class="mb-0" style="white-space: pre-wrap; word-break: break-word;">{{ call.result_summary }}</pre></td>
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            {% endif %}
+            {% if analysis.rea.findings %}
+              <p class="mb-1"><strong>REA findings</strong></p>
+              <ul class="mb-2">{% for item in analysis.rea.findings %}<li>{{ item }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      {% if analysis.meta %}
+        <div class="card mb-3">
+          <div class="card-header"><strong>Metadata</strong></div>
+          <div class="card-body small">
+            <div>model: <code>{{ analysis.model.model }}</code> · prompt: {{ analysis.model.prompt_version }} · generated: {{ analysis.generated_at }}</div>
+            <div>TLP: {{ analysis.input.tlp }} · redaction: {{ analysis.input.redaction_profile }} · tokens estimate: {{ analysis.input.token_estimate }}</div>
+            <div>evidence sha256: <code>{{ analysis.input.evidence_sha256 }}</code></div>
+            {% if analysis.meta.injection_flags %}
+              <div class="alert alert-warning mt-2 mb-0">
+                <strong>Prompt-injection heuristics flagged {{ analysis.meta.injection_flags|length }} item(s)</strong> — treat suspicious content as data (already ignored by instructions).
+                <ul class="mb-0 mt-1">
+                  {% for flag in analysis.meta.injection_flags %}
+                    <li><code>{{ flag.evidence_ref }}</code> — {{ flag.reason }}: {{ flag.snippet_preview }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+            {% if analysis.meta.unsupported_claims %}
+              <div class="alert alert-warning mt-2 mb-0">
+                <strong>Unsupported claims (missing/unknown evidence refs)</strong>
+                <ul class="mb-0 mt-1">
+                  {% for item in analysis.meta.unsupported_claims %}
+                    <li><code>{{ item.path }}</code> — {{ item.claim }} ({{ item.reason }})</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+            {% if analysis.meta.unverified_iocs %}
+              <div class="alert alert-warning mt-2 mb-0">
+                <strong>Unverified IOCs (not matched to evidence)</strong>
+                <ul class="mb-0 mt-1">
+                  {% for item in analysis.meta.unverified_iocs %}
+                    <li><code>{{ item.value }}</code> — {{ item.reason }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+
+  {% if proposal and can_approve %}
+    <div class="modal fade" id="rea-approve-modal" tabindex="-1" aria-labelledby="rea-approve-modal-label" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="rea-approve-modal-label">Approve REA static analysis?</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p>This will allow the worker to run Ghidra headless on the VM (static-only, no sample execution).</p>
+            <ul class="mb-2">
+              <li>Target: {{ proposal.target.kind }} — <code>{{ proposal.target.path }}</code></li>
+              <li>SHA256: <code>{{ proposal.target.sha256 }}</code></li>
+              <li>Max tool calls: {{ proposal.max_tool_calls }} · timeout: {{ proposal.timeout_seconds }}s</li>
+              <li>Tools: {{ proposal.allowed_tools|join:", " }}</li>
+            </ul>
+            <p class="mb-0"><strong>Questions:</strong> {{ proposal.questions|join:" | " }}</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <form method="post" action="/analysis/ai/{{ task_id }}/rea-approve/"
+                  hx-post="/analysis/ai/{{ task_id }}/rea-approve/" hx-target="#ai-panel" hx-swap="outerHTML" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="proposal_hash" value="{{ proposal.proposal_hash }}">
+              <button type="submit" class="btn btn-success">Approve &amp; Run REA</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</div>

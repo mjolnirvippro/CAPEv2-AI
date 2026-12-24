@@ -1,0 +1,18 @@
+[Unit]
+Description=CAPE rooter
+Documentation=https://github.com/kevoreilly/CAPEv2
+Wants=network-online.target
+After=syslog.target network.target
+
+[Service]
+SyslogIdentifier=cape-rooter
+WorkingDirectory=/opt/CAPEv2/utils/
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/local/bin/uv run --no-sync python rooter.py -g cape
+User=root
+Group=root
+Restart=always
+RestartSec=5m
+
+[Install]
+WantedBy=multi-user.target

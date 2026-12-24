@@ -1,0 +1,38 @@
+[Unit]
+Description=CAPE Web UI (Granian WSGI)
+Documentation=https://github.com/kevoreilly/CAPEv2
+Wants=network-online.target cape-rooter.service
+After=network-online.target postgresql.service pgbouncer.service cape-rooter.service
+
+[Service]
+Type=exec
+SyslogIdentifier=cape-web
+WorkingDirectory=/opt/CAPEv2/web
+# Default Granian settings; override via /opt/CAPEv2/conf/cape-web.env
+# or /opt/CAPEv2/custom/conf/cape-web.env (e.g. GRANIAN_HOST=127.0.0.1 behind Nginx)
+Environment=GRANIAN_HOST=0.0.0.0
+Environment=GRANIAN_PORT=8000
+Environment=GRANIAN_WORKERS=4
+Environment=GRANIAN_BLOCKING_THREADS=4
+Environment=GRANIAN_WORKERS_MAX_RSS=1024
+Environment=GRANIAN_WORKERS_LIFETIME=3600
+Environment=GRANIAN_WORKERS_KILL_TIMEOUT=30
+Environment=GRANIAN_LOG_LEVEL=info
+EnvironmentFile=-/opt/CAPEv2/conf/cape-web.env
+EnvironmentFile=-/opt/CAPEv2/custom/conf/cape-web.env
+ExecStartPre=/bin/mkdir -p /opt/CAPEv2/web/static_collected
+ExecStartPre=/usr/local/bin/uv run --no-sync python manage.py collectstatic --noinput
+ExecStart=/usr/local/bin/uv run --no-sync granian --interface wsgi --no-ws --respawn-failed-workers --access-log --process-name cape-web --static-path-route /static --static-path-mount /opt/CAPEv2/web/static_collected web.wsgi:application
+ExecReload=/bin/kill -HUP $MAINPID
+User=cape
+Group=cape
+Restart=always
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=45
+LimitNOFILE=100000
+# In case if you behind of proxy, set your proxy in /etc/environment and uncomment next line
+# EnvironmentFile=/etc/environment
+
+[Install]
+WantedBy=multi-user.target
