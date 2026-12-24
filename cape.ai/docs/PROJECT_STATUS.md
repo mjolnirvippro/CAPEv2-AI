@@ -66,7 +66,7 @@
 
 ### M4 — Hardening & deploy artifacts (2026-12-24) — DONE (chưa live-test trên VM)
 
-- [x] `systemd/cape-ai.service` — user `cape-ai` group `cape`, `EnvironmentFile=-/opt/CAPEv2/cape.ai/.env`, `ReadWritePaths=-/opt/CAPEv2/storage/analyses -/srv/rea/cases`, hardening (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ProtectKernel*`, `RestrictAddressFamilies`, `CapabilityBoundingSet=`, `MemoryMax=1G`, `CPUQuota=50%`, `TasksMax=128`).
+- [x] `systemd/cape-ai.service` — user `cape-ai` group `cape`, `EnvironmentFile=-/opt/CAPEv2/cape.ai/.env`, `ReadWritePaths=-/opt/CAPEv2/storage/analyses -/srv/rea/cases`, hardening (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ProtectKernel*`, `RestrictAddressFamilies`, `CapabilityBoundingSet=`, `MemoryMax=4G`, `CPUQuota=50%`, `TasksMax=128`).
 - [x] `scripts/install_worker.sh` — tạo user `cape-ai` (group `cape`), `uv sync --extra rea`, giữ nguyên `.env` hiện có / tạo từ `.env.example` (640 root:cape), cài unit + enable; đã check cú pháp `bash -n`.
 - [x] Cập nhật `docs/DEV_WORKFLOW.md` quy trình deploy + egress/firewall thủ công; `docs/SECURITY.md` §7 đánh dấu các test đã pass.
 - [ ] Live trên VM (chưa làm): sync repo, chạy `apply_webui.py`/`install_worker.sh`, `systemd-analyze security`, cấu hình egress allowlist, test LLM thật, test REA MCP thật, E2E với EICAR/benign/mẫu thật (không copy output thật về repo).

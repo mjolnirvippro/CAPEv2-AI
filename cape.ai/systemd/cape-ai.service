@@ -37,7 +37,9 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
-MemoryMax=1G
+# Large CAPEv2 reports (e.g. 190MB report.json) need several GB while parsing/sanitizing.
+# Tune down/up according to the VM RAM budget.
+MemoryMax=4G
 CPUQuota=50%
 TasksMax=128
 ReadWritePaths=-/opt/CAPEv2/storage/analyses -/srv/rea/cases

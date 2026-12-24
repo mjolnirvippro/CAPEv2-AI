@@ -565,7 +565,7 @@ Không tự động đổi firewall vì VM có thể còn dịch vụ khác. Yê
   ```bash
   sudo stat -c '%a %U:%G %n' /opt/CAPEv2/cape.ai/.env
   ```
-- **Worker sandbox**: `cape-ai.service` bật `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `RestrictAddressFamilies`, `CapabilityBoundingSet=`, `MemoryMax=1G`, `CPUQuota=50%`; chỉ ghi `/opt/CAPEv2/storage/analyses` + `/srv/rea/cases`. Kiểm tra `systemd-analyze security cape-ai.service`.
+- **Worker sandbox**: `cape-ai.service` bật `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `RestrictAddressFamilies`, `CapabilityBoundingSet=`, `MemoryMax=4G`, `CPUQuota=50%`; chỉ ghi `/opt/CAPEv2/storage/analyses` + `/srv/rea/cases`. Kiểm tra `systemd-analyze security cape-ai.service`.
 - **TLP**: `TLP:RED` bị UI chặn (403) + worker block (`TLP_RED_EXTERNAL_BLOCKED`); `TLP:AMBER` dùng redaction `strict`.
 
 ## 11. Troubleshooting
@@ -587,6 +587,7 @@ Không tự động đổi firewall vì VM có thể còn dịch vụ khác. Yê
 | `rea.status=unavailable` / `NO_ALLOWED_TOOLS` | `systemctl status rea-mcp`; `ss -tlnp | grep 8765`; xem `journalctl -u rea-mcp`; kiểm tra `REA_MCP_URL=http://127.0.0.1:8765/mcp`; nếu tool names REA khác allowlist → chạy `list_tools` và cập nhật `rea.py` + test. |
 | `rea.status=error` `TARGET_HASH_MISMATCH`/`TARGET_INVALID` | Sample/binary trong analysis dir đã đổi/biến mất sau proposal; chạy lại `AI Analysis` để tạo proposal mới. |
 | Worker restart giữa REA (`WORKER_RESTARTED_REA_PHASE`) | Approval đã consume nên không tự gọi REA lại; bấm chạy lại từ UI (nonce mới). |
+| `cape-ai` bị OOM killer, state kẹt `queued` với report lớn | `journalctl -u cape-ai` có `killed by the OOM killer` / `Failed with result 'oom-kill'`. Report lớn (vd 190MB `report.json`) cần >1G RAM khi parse: kiểm tra `MemoryMax` trong `/etc/systemd/system/cape-ai.service` (repo đặt 4G), `systemctl daemon-reload && systemctl restart cape-ai`; nếu vẫn OOM tăng tiếp (8G) hoặc giảm report/evidence. |
 | Thiếu dependency `fastmcp` | Chạy lại installer (root, dùng đúng Python hệ thống): `sudo bash /opt/CAPEv2/cape.ai/scripts/install_worker.sh` rồi `sudo systemctl restart cape-ai`. |
 | `cape-ai` fail `Failed to canonicalize path .../.venv/bin/python: Permission denied` | `.venv` đang trỏ tới Python uv cài dưới `/root` hoặc `/home` (service bị `ProtectHome=yes` chặn). Chạy lại `install_worker.sh` (script tự rebuild `.venv` với `UV_PYTHON_INSTALL_DIR=/usr/local/share/uv/python`), hoặc thủ công: `sudo rm -rf /opt/CAPEv2/cape.ai/worker/.venv && sudo env UV_PYTHON_INSTALL_DIR=/usr/local/share/uv/python bash -c 'cd /opt/CAPEv2/cape.ai/worker && /usr/local/bin/uv sync --extra rea --inexact --python 3.14' && sudo chown -R root:cape /opt/CAPEv2/cape.ai/worker && sudo chmod -R g+rX /opt/CAPEv2/cape.ai/worker && sudo systemctl restart cape-ai`. |
 | REA `--http` flag không tồn tại | Kiểm tra `rea mcp --help`; cấu hình transport HTTP tương đương theo tài liệu REA tại `https://rea.tools`; cập nhật `rea-mcp.service` để vẫn phục vụ `http://127.0.0.1:8765/mcp`. |
