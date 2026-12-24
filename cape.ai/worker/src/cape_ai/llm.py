@@ -128,12 +128,23 @@ class LLMClient:
         if not isinstance(choices, list) or not choices:
             raise LLMError("LLM_INVALID_OUTPUT", "LLM response has no choices", retryable=True)
         message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        finish_reason = choices[0].get("finish_reason") if isinstance(choices[0], dict) else None
         content = message.get("content") if isinstance(message, dict) else None
         if isinstance(content, list):
             content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-        if not isinstance(content, str) or not content.strip():
-            raise LLMError("LLM_INVALID_OUTPUT", "LLM response content is empty", retryable=True)
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        if not isinstance(content, str) or not content.strip():
+            # Reasoning models spend completion tokens on reasoning_content first; when max_tokens
+            # is too small, finish_reason=length and content stays empty. Surface the metadata.
+            reasoning_chars = 0
+            if isinstance(message, dict):
+                reasoning_chars = len(str(message.get("reasoning_content") or message.get("reasoning") or ""))
+            raise LLMError(
+                "LLM_INVALID_OUTPUT",
+                f"LLM response content is empty (finish_reason={finish_reason}, "
+                f"completion_tokens={usage.get('completion_tokens')}, reasoning_chars={reasoning_chars})",
+                retryable=True,
+            )
         return content, usage
 
     def _run(self, messages: list[dict[str, str]], canary: str) -> LLMResult:
