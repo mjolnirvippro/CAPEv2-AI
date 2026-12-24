@@ -84,14 +84,16 @@ fi
 
 if [[ "${NO_RESTART}" -eq 0 ]]; then
   echo "[4/4] restarting services"
-  if systemctl list-unit-files 2>/dev/null | grep -q '^cape-web\.service'; then
+  # NB: avoid `systemctl list-unit-files | grep -q` under `set -o pipefail`: grep -q exits
+  # early, systemctl can die with SIGPIPE (141) and the condition silently fails.
+  if systemctl cat cape-web.service >/dev/null 2>&1; then
     systemctl restart cape-web.service
   fi
   if [[ -f "${CAPE_AI_DST}/.env" ]]; then
     if grep -q 'replace-with-your-api-key' "${CAPE_AI_DST}/.env" 2>/dev/null; then
       echo "WARN: ${CAPE_AI_DST}/.env still has placeholder LLM_API_KEY; edit it before testing AI."
     fi
-    if systemctl list-unit-files 2>/dev/null | grep -q '^cape-ai\.service'; then
+    if systemctl cat cape-ai.service >/dev/null 2>&1; then
       systemctl enable cape-ai.service
       systemctl restart cape-ai.service
     fi

@@ -31,7 +31,10 @@ def test_load_from_env_file_and_process_override(tmp_path: Path) -> None:
 def test_missing_env_file_uses_defaults_and_validation(tmp_path: Path) -> None:
     settings = Settings.load(env_file=tmp_path / "missing.env", environ={"CAPE_ROOT": str(tmp_path / "cape")})
     assert settings.env_file is None
-    assert settings.llm_max_retries == 2
+    assert settings.llm_max_retries == 1
+    assert settings.llm_timeout_seconds == 300.0
+    assert settings.llm_max_output_tokens == 16384
+    assert settings.ai_max_evidence_tokens == 16000
     assert settings.ai_redaction_profile == "default"
     with pytest.raises(ValueError, match="LLM_BASE_URL"):
         settings.validate_for_llm()
