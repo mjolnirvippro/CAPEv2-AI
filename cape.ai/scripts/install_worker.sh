@@ -44,6 +44,11 @@ if [[ -z "${UV_BIN}" || ! -x "${UV_BIN}" ]]; then
   exit 1
 fi
 
+# Use the same system-wide uv-managed Python that cape2.sh installs. Without this, running
+# as root makes uv pick /root/.local/share/uv/python, which the cape-ai service cannot
+# traverse (ProtectHome=yes) -> "failed to canonicalize path .../.venv/bin/python".
+export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/usr/local/share/uv/python}"
+
 if ! getent group "${CAPE_GROUP}" >/dev/null 2>&1; then
   echo "ERROR: group ${CAPE_GROUP} not found (CAPEv2 must be installed first; see docs/DEPLOY_VM.md sections 0-4)." >&2
   exit 1
@@ -54,8 +59,19 @@ if ! id "${SERVICE_USER}" >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin --gid "${CAPE_GROUP}" "${SERVICE_USER}"
 fi
 
+VENV_PY="${WORKER_DIR}/.venv/bin/python"
+if [[ -e "${VENV_PY}" ]]; then
+  VENV_PY_REAL="$(readlink -f "${VENV_PY}" 2>/dev/null || true)"
+  case "${VENV_PY_REAL}" in
+    /root/*|/home/*)
+      echo "[i] rebuilding ${WORKER_DIR}/.venv (interpreter ${VENV_PY_REAL} is not readable by ${SERVICE_USER})"
+      rm -rf "${WORKER_DIR}/.venv"
+      ;;
+  esac
+fi
+
 echo "[+] syncing worker environment (uv sync --extra rea)"
-(cd "${WORKER_DIR}" && "${UV_BIN}" sync --extra rea --inexact)
+(cd "${WORKER_DIR}" && "${UV_BIN}" sync --extra rea --inexact --python 3.14)
 # Ensure the service user can read the project/venv (files are created by root or rsync owner).
 chown -R root:"${CAPE_GROUP}" "${WORKER_DIR}"
 chmod -R g+rX "${WORKER_DIR}"

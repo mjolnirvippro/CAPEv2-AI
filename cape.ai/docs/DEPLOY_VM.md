@@ -587,7 +587,8 @@ Không tự động đổi firewall vì VM có thể còn dịch vụ khác. Yê
 | `rea.status=unavailable` / `NO_ALLOWED_TOOLS` | `systemctl status rea-mcp`; `ss -tlnp | grep 8765`; xem `journalctl -u rea-mcp`; kiểm tra `REA_MCP_URL=http://127.0.0.1:8765/mcp`; nếu tool names REA khác allowlist → chạy `list_tools` và cập nhật `rea.py` + test. |
 | `rea.status=error` `TARGET_HASH_MISMATCH`/`TARGET_INVALID` | Sample/binary trong analysis dir đã đổi/biến mất sau proposal; chạy lại `AI Analysis` để tạo proposal mới. |
 | Worker restart giữa REA (`WORKER_RESTARTED_REA_PHASE`) | Approval đã consume nên không tự gọi REA lại; bấm chạy lại từ UI (nonce mới). |
-| Thiếu dependency `fastmcp` | `sudo -u cape-ai bash -lc 'cd /opt/CAPEv2/cape.ai/worker && /usr/local/bin/uv sync --extra rea --inexact'` rồi `systemctl restart cape-ai`. |
+| Thiếu dependency `fastmcp` | Chạy lại installer (root, dùng đúng Python hệ thống): `sudo bash /opt/CAPEv2/cape.ai/scripts/install_worker.sh` rồi `sudo systemctl restart cape-ai`. |
+| `cape-ai` fail `Failed to canonicalize path .../.venv/bin/python: Permission denied` | `.venv` đang trỏ tới Python uv cài dưới `/root` hoặc `/home` (service bị `ProtectHome=yes` chặn). Chạy lại `install_worker.sh` (script tự rebuild `.venv` với `UV_PYTHON_INSTALL_DIR=/usr/local/share/uv/python`), hoặc thủ công: `sudo rm -rf /opt/CAPEv2/cape.ai/worker/.venv && sudo env UV_PYTHON_INSTALL_DIR=/usr/local/share/uv/python bash -c 'cd /opt/CAPEv2/cape.ai/worker && /usr/local/bin/uv sync --extra rea --inexact --python 3.14' && sudo chown -R root:cape /opt/CAPEv2/cape.ai/worker && sudo chmod -R g+rX /opt/CAPEv2/cape.ai/worker && sudo systemctl restart cape-ai`. |
 | REA `--http` flag không tồn tại | Kiểm tra `rea mcp --help`; cấu hình transport HTTP tương đương theo tài liệu REA tại `https://rea.tools`; cập nhật `rea-mcp.service` để vẫn phục vụ `http://127.0.0.1:8765/mcp`. |
 
 ## 12. Rollback / gỡ nhanh AI layer
