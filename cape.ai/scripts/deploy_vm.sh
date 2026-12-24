@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# cape.ai VM deploy/update script (Ubuntu 24.04 VM that already has CAPEv2 installed).
+# cape.ai VM deploy/update script.
+#
+# PREREQUISITE: CAPEv2 must already be installed at ${CAPE_ROOT:-/opt/CAPEv2}.
+# For a completely blank Ubuntu 24.04 VM (no KVM/CAPEv2/Windows guest/REA), first follow
+# cape.ai/docs/DEPLOY_VM.md sections 0-4 (host, KVM, CAPEv2, Windows guest, REA), then run this script.
+# This script only deploys/updates the cape.ai layer (it never installs CAPEv2 itself).
 #
 # What it does:
 #   1. Syncs cape.ai/ from this repo checkout into ${CAPE_ROOT}/cape.ai (preserves .env, worker/.venv).
@@ -32,11 +37,14 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 if [[ ! -d "${CAPE_ROOT}/web" ]] || [[ ! -f "${CAPE_ROOT}/web/analysis/urls.py" ]]; then
-  echo "ERROR: ${CAPE_ROOT} does not look like an installed CAPEv2 (missing web/analysis/urls.py)" >&2
+  echo "ERROR: ${CAPE_ROOT} does not look like an installed CAPEv2 (missing web/analysis/urls.py)." >&2
+  echo "       This script only deploys the cape.ai layer on top of a running CAPEv2." >&2
+  echo "       For a blank Ubuntu 24.04 VM, follow cape.ai/docs/DEPLOY_VM.md sections 0-4 first." >&2
   exit 1
 fi
 if [[ ! -d "${CAPE_ROOT}/storage/analyses" ]]; then
-  echo "ERROR: ${CAPE_ROOT}/storage/analyses not found; install/run CAPEv2 first" >&2
+  echo "ERROR: ${CAPE_ROOT}/storage/analyses not found; CAPEv2 is not installed/initialized yet." >&2
+  echo "       Follow cape.ai/docs/DEPLOY_VM.md sections 0-4 first." >&2
   exit 1
 fi
 

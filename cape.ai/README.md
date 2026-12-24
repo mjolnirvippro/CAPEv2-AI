@@ -38,7 +38,7 @@ cape.ai/
 ├── .env.example               # mẫu cấu hình deploy (copy thành .env trên từng server)
 ├── .gitignore
 ├── docs/
-│   ├── DEPLOY_VM.md           # hướng dẫn deploy/update VM từ GitHub (private repo CAPEv2-AI)
+│   ├── DEPLOY_VM.md           # hướng dẫn deploy từ VM trắng Ubuntu 24.04 → CAPEv2/KVM/guest/REA/cape.ai + update từ GitHub
 │   ├── ARCHITECTURE.md        # topology, components, data flow, điểm nối CAPEv2
 │   ├── DECISIONS.md           # decision log (ADR) đầy đủ + lý do
 │   ├── SECURITY.md            # threat model, anti prompt injection, redaction, TLP, secrets

@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# cape.ai worker installer for the Ubuntu VM (run as root after syncing repo to /opt/CAPEv2).
+# cape.ai worker installer for the Ubuntu VM.
+#
+# PREREQUISITE: CAPEv2 must already be installed (default /opt/CAPEv2, user/group cape, uv installed).
+# For a completely blank Ubuntu 24.04 VM, follow cape.ai/docs/DEPLOY_VM.md sections 0-4 first.
+# This script only installs the cape.ai worker service; it does not install CAPEv2/KVM/REA.
 # Creates the service user, syncs the worker venv (uv), installs systemd unit and .env template.
 # Does NOT overwrite an existing cape.ai/.env and never contains secrets itself.
 set -euo pipefail
@@ -21,12 +25,13 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 if [[ ! -d "${CAPE_ROOT}/web" ]]; then
-  echo "ERROR: CAPE_ROOT=${CAPE_ROOT} does not look like a CAPEv2 checkout" >&2
+  echo "ERROR: CAPE_ROOT=${CAPE_ROOT} does not look like an installed CAPEv2 checkout." >&2
+  echo "       For a blank Ubuntu 24.04 VM, follow cape.ai/docs/DEPLOY_VM.md sections 0-4 first." >&2
   exit 1
 fi
 
 if [[ ! -f "${WORKER_DIR}/pyproject.toml" ]]; then
-  echo "ERROR: worker project not found at ${WORKER_DIR}; sync cape.ai/ into ${CAPE_ROOT} first" >&2
+  echo "ERROR: worker project not found at ${WORKER_DIR}; sync cape.ai/ into ${CAPE_ROOT} first (see docs/DEPLOY_VM.md)." >&2
   exit 1
 fi
 
@@ -40,7 +45,7 @@ if [[ -z "${UV_BIN}" || ! -x "${UV_BIN}" ]]; then
 fi
 
 if ! getent group "${CAPE_GROUP}" >/dev/null 2>&1; then
-  echo "ERROR: group ${CAPE_GROUP} not found (CAPEv2 must be installed first)" >&2
+  echo "ERROR: group ${CAPE_GROUP} not found (CAPEv2 must be installed first; see docs/DEPLOY_VM.md sections 0-4)." >&2
   exit 1
 fi
 

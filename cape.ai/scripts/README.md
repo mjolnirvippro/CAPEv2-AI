@@ -14,7 +14,7 @@
   ```bash
   sudo bash /opt/CAPEv2/cape.ai/scripts/install_worker.sh
   ```
-- `deploy_vm.sh` — deploy/update một lệnh trên VM: sync `cape.ai/` từ repo checkout (`/opt/cape-ai-src`) vào `${CAPE_ROOT}/cape.ai` (giữ `.env`, `worker/.venv`), chạy `apply_webui.py`, chạy `install_worker.sh`, restart `cape-web` + `cape-ai` (cảnh báo nếu `.env` còn placeholder). Hỗ trợ `--cape-root`, `--skip-install`, `--no-restart`. Đã check cú pháp `bash -n`; live test trên VM chưa chạy. Chi tiết + clone private repo: `../docs/DEPLOY_VM.md`.
+- `deploy_vm.sh` — deploy/update AI layer một lệnh trên VM **sau khi CAPEv2 đã cài** (VM trắng: làm `../docs/DEPLOY_VM.md` §0–§4 trước): sync `cape.ai/` từ repo checkout vào `${CAPE_ROOT}/cape.ai` (giữ `.env`, `worker/.venv`), chạy `apply_webui.py`, chạy `install_worker.sh`, restart `cape-web` + `cape-ai` (cảnh báo nếu `.env` còn placeholder). Hỗ trợ `--cape-root`, `--skip-install`, `--no-restart`. Đã check cú pháp `bash -n`; live test trên VM chưa chạy. Chi tiết từ VM trắng: `../docs/DEPLOY_VM.md`.
 - Chưa có script tự động sửa firewall/egress vì VM còn dịch vụ khác — xem hướng dẫn thủ công trong `docs/DEV_WORKFLOW.md` / `docs/DEPLOY_VM.md`.
 
 Tham chiếu: `../docs/DEV_WORKFLOW.md` §5, `../docs/UI_INTEGRATION.md`.

@@ -55,9 +55,12 @@
 - Test UI (Django): view GET/POST, CSRF/auth, tạo request/approval đúng, render escaped; có thể dùng Django test client nếu chạy được trong venv CAPEv2, hoặc unit test helper thuần + mock.
 - Test offline hoàn toàn (không gọi LLM API/REA thật); live test để phase riêng, thủ công trên VM.
 
-## 5. Deploy lên VM (scripts đã có, live test pending)
+## 5. Deploy lên VM
 
-1. Sync `D:\FPT\CAPEv2-master` (hoặc ít nhất `cape.ai/` + glue files) lên `/opt/CAPEv2` trên VM (SCP/rsync/git nội bộ).
+- **VM trắng (chưa có CAPEv2/KVM/guest/REA):** làm toàn bộ theo [`DEPLOY_VM.md`](DEPLOY_VM.md) §0–§8 (cài OS, clone private repo, KVM, CAPEv2, Windows guest, REA, `.env`, `deploy_vm.sh`).
+- **CAPEv2 đã cài sẵn** (hoặc update AI layer): các bước dưới đây / `DEPLOY_VM.md` §6–§9.
+
+1. Sync `D:\FPT\CAPEv2-master` (hoặc ít nhất `cape.ai/` + glue files) lên `/opt/CAPEv2` trên VM (SCP/rsync/git). Nếu repo được clone thẳng vào `/opt/CAPEv2` thì `git pull` là đủ.
 2. Apply WebUI glue (copy canonical view/template + patch `urls.py`/`report.html`, idempotent):
    ```bash
    sudo python3 /opt/CAPEv2/cape.ai/scripts/apply_webui.py --cape-root /opt/CAPEv2
