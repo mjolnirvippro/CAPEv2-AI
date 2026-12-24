@@ -6,9 +6,19 @@ import json
 import secrets
 from typing import Any
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 OUTPUT_SCHEMA_HINT = """
+OUTPUT LIMITS (keep the draft compact to save output tokens):
+- executive_summary: at most 4 sentences.
+- behavior_chain: at most 12 steps.
+- findings: at most 8 items; each claim at most 240 characters.
+- iocs: at most 30 items.
+- mitre_attck: at most 10 items.
+- detection_notes: at most 4 items.
+- gaps_and_limitations and analyst_verification_checklist: at most 8 items each.
+- Use short phrases, not long paragraphs, and cite only existing evidence_id values.
+
 Return exactly one JSON object with these top-level keys:
 {
   "verdict": {"label": "malicious|suspicious|benign|inconclusive", "confidence": 0.0, "severity": "critical|high|medium|low|info|unknown", "rationale": "..."},

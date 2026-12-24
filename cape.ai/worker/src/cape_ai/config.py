@@ -40,6 +40,7 @@ class Settings:
     llm_timeout_seconds: float
     llm_max_retries: int
     llm_max_output_tokens: int
+    llm_reasoning_effort: str
     ai_max_evidence_tokens: int
     ai_redaction_profile: str
     ai_worker_poll_seconds: float
@@ -103,10 +104,11 @@ class Settings:
             llm_base_url=(merged.get("LLM_BASE_URL") or "").strip().rstrip("/"),
             llm_api_key=(merged.get("LLM_API_KEY") or "").strip(),
             llm_model=(merged.get("LLM_MODEL") or "").strip(),
-            llm_timeout_seconds=_parse_float(merged.get("LLM_TIMEOUT_SECONDS"), 120.0),
-            llm_max_retries=_parse_int(merged.get("LLM_MAX_RETRIES"), 2),
-            llm_max_output_tokens=_parse_int(merged.get("LLM_MAX_OUTPUT_TOKENS"), 4096),
-            ai_max_evidence_tokens=_parse_int(merged.get("AI_MAX_EVIDENCE_TOKENS"), 60000),
+            llm_timeout_seconds=_parse_float(merged.get("LLM_TIMEOUT_SECONDS"), 300.0),
+            llm_max_retries=_parse_int(merged.get("LLM_MAX_RETRIES"), 1),
+            llm_max_output_tokens=_parse_int(merged.get("LLM_MAX_OUTPUT_TOKENS"), 16384),
+            llm_reasoning_effort=(merged.get("LLM_REASONING_EFFORT") or "").strip().lower(),
+            ai_max_evidence_tokens=_parse_int(merged.get("AI_MAX_EVIDENCE_TOKENS"), 16000),
             ai_redaction_profile=(merged.get("AI_REDACTION_PROFILE") or "default").strip() or "default",
             ai_worker_poll_seconds=_parse_float(merged.get("AI_WORKER_POLL_SECONDS"), 2.0),
             ai_approval_ttl_seconds=_parse_int(merged.get("AI_APPROVAL_TTL_SECONDS"), 1800),

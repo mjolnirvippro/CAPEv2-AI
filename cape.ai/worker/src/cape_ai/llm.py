@@ -123,6 +123,10 @@ class LLMClient:
             "max_tokens": self.settings.llm_max_output_tokens,
             "response_format": {"type": "json_object"},
         }
+        if self.settings.llm_reasoning_effort:
+            # Optional: reasoning models spend part of max_tokens on hidden reasoning. Lowering
+            # effort reduces reasoning tokens/latency when the gateway supports this field.
+            payload["reasoning_effort"] = self.settings.llm_reasoning_effort
         data = self._post_once(payload)
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices:
@@ -139,12 +143,19 @@ class LLMClient:
             reasoning_chars = 0
             if isinstance(message, dict):
                 reasoning_chars = len(str(message.get("reasoning_content") or message.get("reasoning") or ""))
-            raise LLMError(
-                "LLM_INVALID_OUTPUT",
-                f"LLM response content is empty (finish_reason={finish_reason}, "
-                f"completion_tokens={usage.get('completion_tokens')}, reasoning_chars={reasoning_chars})",
-                retryable=True,
+            details = (
+                f"finish_reason={finish_reason}, completion_tokens={usage.get('completion_tokens')}, "
+                f"reasoning_chars={reasoning_chars}"
             )
+            if finish_reason == "length":
+                # Retrying with the same token budget would just burn another full call.
+                raise LLMError(
+                    "LLM_INVALID_OUTPUT",
+                    f"LLM response truncated before content ({details}); increase LLM_MAX_OUTPUT_TOKENS "
+                    "or reduce AI_MAX_EVIDENCE_TOKENS",
+                    retryable=False,
+                )
+            raise LLMError("LLM_INVALID_OUTPUT", f"LLM response content is empty ({details})", retryable=True)
         return content, usage
 
     def _run(self, messages: list[dict[str, str]], canary: str) -> LLMResult:

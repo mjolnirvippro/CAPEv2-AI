@@ -286,7 +286,7 @@ Quy tắc schema:
 
 ## 6. Error handling & retry
 
-- LLM call: timeout (`LLM_TIMEOUT_SECONDS`, default 120), retry tối đa 2 lần cho lỗi mạng/5xx/rate-limit (exponential backoff); schema invalid → repair/retry tối đa 2; vẫn lỗi → `state=error`, `error.code="LLM_ERROR" | "LLM_INVALID_OUTPUT"`.
+- LLM call: timeout (`LLM_TIMEOUT_SECONDS`, default 300), retry tối đa `LLM_MAX_RETRIES` (default 1) cho lỗi mạng/5xx/rate-limit (exponential backoff); schema invalid → repair/retry tối đa `LLM_MAX_RETRIES`; empty content với `finish_reason=length` (reasoning model hết token budget) → không retry, báo lỗi `LLM_INVALID_OUTPUT` kèm gợi ý tăng `LLM_MAX_OUTPUT_TOKENS`; vẫn lỗi → `state=error`, `error.code="LLM_ERROR" | "LLM_INVALID_OUTPUT"`.
 - REA call: timeout (`REA_TIMEOUT_SECONDS`, default 600), max tool calls (`REA_MAX_TOOL_CALLS`, default 3); vượt/ lỗi → `rea.status=error/unavailable`, không retry vô hạn.
 - Không để exception làm crash worker: bọc toàn bộ job, log traceback vào `logs/` (không chứa secret), ghi `state=error`.
 - Không bao giờ tự chuyển sang `done` giả nếu chưa có kết quả hợp lệ; nếu pass 1 fail → `error` để analyst retry.
@@ -304,10 +304,11 @@ Quy tắc schema:
 | `LLM_BASE_URL` | (bắt buộc) | Endpoint OpenAI-compatible (vd `https://api.../v1`) |
 | `LLM_API_KEY` | (bắt buộc) | Secret; không log/không đưa vào prompt |
 | `LLM_MODEL` | (bắt buộc) | Tên model |
-| `LLM_TIMEOUT_SECONDS` | `120` | Timeout mỗi LLM call |
-| `LLM_MAX_RETRIES` | `2` | Retry cho lỗi mạng/5xx/schema |
-| `LLM_MAX_OUTPUT_TOKENS` | `4096` | Giới hạn output |
-| `AI_MAX_EVIDENCE_TOKENS` | `60000` | Cap token ước tính của evidence pack |
+| `LLM_TIMEOUT_SECONDS` | `300` | Timeout mỗi LLM call (reasoning model có thể lâu) |
+| `LLM_MAX_RETRIES` | `1` | Retry cho lỗi mạng/5xx/schema |
+| `LLM_MAX_OUTPUT_TOKENS` | `16384` | Giới hạn output (với reasoning model, `max_tokens` bao gồm cả reasoning tokens nên cần headroom) |
+| `LLM_REASONING_EFFORT` | `""` | Tùy chọn (vd `low`/`medium`/`high`), chỉ gửi khi gateway hỗ trợ; rỗng = mặc định server |
+| `AI_MAX_EVIDENCE_TOKENS` | `16000` | Cap token ước tính của evidence pack |
 | `AI_REDACTION_PROFILE` | `default` | `default` / `strict` (AMBER tự chuyển strict; RED luôn block) |
 | `AI_WORKER_POLL_SECONDS` | `2` | Chu kỳ quét request |
 | `AI_APPROVAL_TTL_SECONDS` | `1800` | Hết hạn chờ approve → hoàn tất không REA |

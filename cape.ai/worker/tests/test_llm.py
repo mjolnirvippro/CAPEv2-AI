@@ -140,3 +140,59 @@ def test_pass2_contains_rea_section(tmp_path: Path) -> None:
     user_msg = captured[0]["messages"][1]["content"]
     assert '"rea"' in user_msg
     assert "inspect_file_strings" in user_msg
+
+
+def test_reasoning_effort_is_forwarded_when_set(tmp_path: Path) -> None:
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return _ok_response(_draft_json())
+
+    settings = make_settings(tmp_path, LLM_REASONING_EFFORT="low")
+    client = LLMClient(settings, transport=httpx.MockTransport(handler))
+    pack = build_evidence_pack(make_report(), 123, "f" * 64)
+    client.analyze_pass1(pack, "ai_only")
+    assert captured[0]["reasoning_effort"] == "low"
+
+
+def test_reasoning_effort_omitted_by_default(tmp_path: Path) -> None:
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content))
+        return _ok_response(_draft_json())
+
+    client = LLMClient(make_settings(tmp_path), transport=httpx.MockTransport(handler))
+    pack = build_evidence_pack(make_report(), 123, "f" * 64)
+    client.analyze_pass1(pack, "ai_only")
+    assert "reasoning_effort" not in captured[0]
+
+
+def test_truncated_empty_content_is_not_retried(tmp_path: Path) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "", "reasoning_content": "thinking..."},
+                        "finish_reason": "length",
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 4096},
+            },
+        )
+
+    client = LLMClient(make_settings(tmp_path, LLM_MAX_RETRIES="2"), transport=httpx.MockTransport(handler))
+    pack = build_evidence_pack(make_report(), 123, "f" * 64)
+    with pytest.raises(LLMError) as exc_info:
+        client.analyze_pass1(pack, "ai_only")
+    assert exc_info.value.code == "LLM_INVALID_OUTPUT"
+    assert exc_info.value.retryable is False
+    assert "finish_reason=length" in str(exc_info.value)
+    assert calls == 1
