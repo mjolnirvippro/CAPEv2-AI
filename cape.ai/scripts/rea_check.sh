@@ -133,6 +133,9 @@ async def main():
         print("CALL_SKIPPED: no probe file found (pass a readable file path as $1)")
         return
     try:
+        # CAPE's analyses/<id>/binary is often a symlink to storage/binaries/<sha>.bin; REA
+        # rejects symlinks for some PE tools, and the worker stages a regular copy anyway.
+        probe_path = os.path.realpath(probe_path)
         with open(probe_path, "rb") as fh:
             head = fh.read(4)
     except OSError as exc:
