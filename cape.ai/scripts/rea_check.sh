@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Diagnostic for cape.ai worker <-> REA MCP integration on the same VM.
+# Read-only except for a tiny write/read probe inside REA_INBOX_ROOT.
+# Run as root: sudo bash cape.ai/scripts/rea_check.sh
+set -uo pipefail
+
+CAPE_ROOT="${CAPE_ROOT:-/opt/CAPEv2}"
+ENV_FILE="${CAPE_ROOT}/cape.ai/.env"
+WORKER_DIR="${CAPE_ROOT}/cape.ai/worker"
+PY="${WORKER_DIR}/.venv/bin/python"
+
+echo "== 1. cape.ai .env (REA/CAPE vars) =="
+if [ -f "$ENV_FILE" ]; then
+  grep -E '^(CAPE_ROOT|REA_MCP_URL|REA_INBOX_ROOT|REA_MAX_TOOL_CALLS|REA_TIMEOUT_SECONDS|REA_MAX_TARGET_BYTES)=' "$ENV_FILE" || true
+else
+  echo "MISSING $ENV_FILE"
+fi
+
+echo
+echo "== 2. REA service / process / port =="
+systemctl list-unit-files --no-pager 2>/dev/null | grep -i rea || echo "(no rea* unit file)"
+for u in rea-mcp rea-mcp.service rea rea.service; do
+  if systemctl cat "$u" >/dev/null 2>&1; then
+    echo "--- systemctl cat $u ---"
+    systemctl cat "$u" --no-pager 2>/dev/null | sed -n '1,80p'
+    systemctl status "$u" --no-pager -n 0 2>&1 | sed -n '1,12p' || true
+  fi
+done
+command -v docker >/dev/null 2>&1 && { echo "--- docker ps (rea) ---"; docker ps --format '{{.Names}} | {{.Image}} | {{.Ports}}' 2>/dev/null | grep -i rea || true; }
+echo "--- listeners :8765 ---"
+ss -tlnp 2>/dev/null | grep -E ':8765\b' || echo "NO LISTENER on 8765"
+echo "--- http probe 127.0.0.1:8765/mcp ---"
+curl -sS -m 5 -o /dev/null -w 'GET /mcp -> HTTP %{http_code}\n' http://127.0.0.1:8765/mcp 2>&1 || true
+echo "--- processes matching rea/ghidra ---"
+ps -eo pid,user,args | grep -Ei 'rea|ghidra' | grep -v grep | head -20 || true
+
+echo
+echo "== 3. REA CLI / env / users / dirs =="
+command -v rea || true
+rea --version 2>&1 | head -5 || true
+if [ -f /etc/rea/rea.env ]; then
+  echo "--- /etc/rea/rea.env ---"
+  sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***REDACTED***/I' /etc/rea/rea.env
+fi
+ls -ld /opt/ghidra /opt/ghidra/* /opt/jdk-25 /var/lib/rea /srv/rea /srv/rea/cases 2>&1 | head -30
+id rea 2>&1 || true
+id cape-ai 2>&1 || true
+getent group cape rea 2>&1 || true
+
+echo
+echo "== 4. Shared inbox write/read test =="
+INBOX="$(grep -E '^REA_INBOX_ROOT=' "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2-)"
+INBOX="${INBOX:-/srv/rea/cases}"
+echo "inbox=$INBOX"
+if [ -d "$INBOX" ]; then
+  probe="$INBOX/.cape-ai-write-probe"
+  if sudo -u cape-ai sh -c "printf ok > '$probe'" 2>/tmp/rea_probe.err; then
+    echo "cape-ai can WRITE inbox: OK"
+    chmod 444 "$probe" 2>/dev/null || true
+    if sudo -u rea sh -c "cat '$probe'" >/dev/null 2>&1; then
+      echo "rea can READ staged file: OK"
+    else
+      echo "rea CANNOT read staged file"
+    fi
+    rm -f "$probe"
+  else
+    echo "cape-ai CANNOT write inbox"
+    cat /tmp/rea_probe.err 2>/dev/null || true
+  fi
+  rm -f /tmp/rea_probe.err
+else
+  echo "MISSING inbox dir $INBOX"
+fi
+
+echo
+echo "== 5. Worker MCP probe (fastmcp Client -> list_tools + static call) =="
+if [ -x "$PY" ]; then
+  sudo -u cape-ai env UV_CACHE_DIR=/tmp/uv-cache CAPE_AI_ENV_FILE="$ENV_FILE" "$PY" - <<'PYEOF'
+import asyncio
+import json
+import os
+import sys
+
+try:
+    from fastmcp import Client
+    from cape_ai.config import Settings
+    from cape_ai.rea import PATH_BASED_TOOLS, is_tool_allowed
+except Exception as exc:
+    print("IMPORT_ERROR:", repr(exc))
+    sys.exit(1)
+
+
+async def main():
+    s = Settings.load()
+    print("url:", s.rea_mcp_url)
+    try:
+        async with Client(s.rea_mcp_url, timeout=60) as c:
+            tools = await c.list_tools()
+    except Exception as exc:
+        print("MCP_CONNECT_ERROR:", repr(exc))
+        return
+    names = sorted(str(t.name) for t in tools)
+    print("tool_count:", len(names))
+    print("tools:", ", ".join(names))
+    available = set(names)
+    usable = [t for t in PATH_BASED_TOOLS if t in available and is_tool_allowed(t)]
+    missing = [t for t in PATH_BASED_TOOLS if t not in available]
+    print("PATH_BASED_TOOLS usable:", ", ".join(usable) if usable else "NONE")
+    print("PATH_BASED_TOOLS missing:", ", ".join(missing) if missing else "none")
+    for t in tools:
+        if str(t.name) in ("inspect_artifact", "inspect_binary_layout", "inspect_file_strings", "inspect_pe_imports"):
+            schema = getattr(t, "inputSchema", None) or getattr(t, "input_schema", None)
+            print("schema", t.name, ":", json.dumps(schema, ensure_ascii=False)[:700] if schema else "?")
+    probe_path = next((p for p in ("/usr/bin/true", "/bin/ls") if os.path.isfile(p)), None)
+    if not probe_path:
+        print("CALL_SKIPPED: no harmless probe file found")
+        return
+    for tool in ("inspect_artifact", "inspect_binary_layout", "inspect_file_strings"):
+        if tool not in available:
+            continue
+        try:
+            async with Client(s.rea_mcp_url, timeout=180) as c:
+                res = await c.call_tool(tool, {"path": probe_path})
+            data = getattr(res, "structured_content", None)
+            if data is None:
+                data = getattr(res, "data", None)
+            if data is None:
+                data = res
+            print("CALL_OK", tool, "path=" + probe_path, "->", str(data)[:300])
+            return
+        except Exception as exc:
+            print("CALL_ERROR", tool, ":", repr(exc))
+    print("CALL_SKIPPED: none of the probed tools are available")
+
+
+asyncio.run(main())
+PYEOF
+else
+  echo "worker python not found: $PY"
+fi
