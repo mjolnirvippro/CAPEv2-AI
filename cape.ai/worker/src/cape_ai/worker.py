@@ -606,6 +606,7 @@ class Worker:
                 warnings=warnings,
             )
 
+        warnings.extend(str(item) for item in (rea_result.get("warnings") or []) if item)
         self._write_state(analysis_dir, self._state(request, "running_pass2", detail="synthesizing_rea", warnings=warnings, started_at=state.stage_started_at))
 
         try:

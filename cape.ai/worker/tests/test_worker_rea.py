@@ -77,8 +77,8 @@ def test_valid_approval_runs_bounded_rea_and_pass2(tmp_path: Path) -> None:
     assert state.state_detail == "rea_done"
     assert state.warnings == []
 
-    # Bounded tool plan: 3 path-based static tools from the fake's available tools.
-    assert [tool for tool, _ in rea_client.calls] == ["inspect_artifact", "inspect_binary_layout", "inspect_pe_imports"]
+    # Bounded tool plan: PE target (default fake binary starts with MZ) -> PE path-based tools.
+    assert [tool for tool, _ in rea_client.calls] == ["inspect_artifact", "inspect_pe_imports", "inspect_pe_overlay"]
     for _, args in rea_client.calls:
         staged = Path(args["path"])
         assert staged.is_file() or not staged.exists()  # checked while running below via snapshots
@@ -86,7 +86,7 @@ def test_valid_approval_runs_bounded_rea_and_pass2(tmp_path: Path) -> None:
     assert all(snap["size"] == len(DEFAULT_BINARY) for snap in rea_client.staged_snapshots)
     staged_dirs = {Path(snap["path"]).parent for snap in rea_client.staged_snapshots}
     assert staged_dirs == {settings.rea_inbox_root / "123"}
-    assert all(snap["tool"] in {"inspect_artifact", "inspect_binary_layout", "inspect_pe_imports"} for snap in rea_client.staged_snapshots)
+    assert all(snap["tool"] in {"inspect_artifact", "inspect_pe_imports", "inspect_pe_overlay"} for snap in rea_client.staged_snapshots)
 
     # Staging cleaned up after job; approval consumed (single-use).
     staged_path = Path(rea_client.staged_snapshots[0]["path"])
@@ -225,7 +225,7 @@ def test_tool_plan_filters_forbidden_tools_and_respects_budget(tmp_path: Path) -
     assert state is not None and state.state == "done"
     called = [tool for tool, _ in rea_client.calls]
     assert len(called) == 2
-    assert called == ["inspect_artifact", "inspect_binary_layout"]
+    assert called == ["inspect_artifact", "inspect_pe_imports"]
     assert "instrument_with_frida" not in called and "run_sample" not in called
 
 

@@ -8,6 +8,7 @@ CAPE_ROOT="${CAPE_ROOT:-/opt/CAPEv2}"
 ENV_FILE="${CAPE_ROOT}/cape.ai/.env"
 WORKER_DIR="${CAPE_ROOT}/cape.ai/worker"
 PY="${WORKER_DIR}/.venv/bin/python"
+PROBE_TARGET="${1:-}"
 
 echo "== 1. cape.ai .env (REA/CAPE vars) =="
 if [ -f "$ENV_FILE" ]; then
@@ -91,7 +92,7 @@ fi
 echo
 echo "== 5. Worker MCP probe (fastmcp Client -> list_tools + static call) =="
 if [ -x "$PY" ]; then
-  sudo -u cape-ai env UV_CACHE_DIR=/tmp/uv-cache CAPE_AI_ENV_FILE="$ENV_FILE" "$PY" - <<'PYEOF'
+  sudo -u cape-ai env UV_CACHE_DIR=/tmp/uv-cache CAPE_AI_ENV_FILE="$ENV_FILE" REA_PROBE_PATH="$PROBE_TARGET" "$PY" - <<'PYEOF'
 import asyncio
 import json
 import os
@@ -127,12 +128,25 @@ async def main():
         if str(t.name) in ("inspect_artifact", "inspect_binary_layout", "inspect_file_strings", "inspect_pe_imports"):
             schema = getattr(t, "inputSchema", None) or getattr(t, "input_schema", None)
             print("schema", t.name, ":", json.dumps(schema, ensure_ascii=False)[:700] if schema else "?")
-    probe_path = next((p for p in ("/usr/bin/true", "/bin/ls") if os.path.isfile(p)), None)
-    if not probe_path:
-        print("CALL_SKIPPED: no harmless probe file found")
+    probe_path = os.environ.get("REA_PROBE_PATH") or next((p for p in ("/usr/bin/true", "/bin/ls") if os.path.isfile(p)), None)
+    if not probe_path or not os.path.isfile(probe_path):
+        print("CALL_SKIPPED: no probe file found (pass a readable file path as $1)")
         return
+    try:
+        with open(probe_path, "rb") as fh:
+            head = fh.read(4)
+    except OSError as exc:
+        print("CALL_SKIPPED: cannot read", probe_path, repr(exc))
+        return
+    if head.startswith(b"MZ"):
+        probe_tools = ("inspect_artifact", "inspect_pe_imports", "inspect_pe_overlay", "inspect_byte_entropy")
+    elif head.startswith(b"\x7fELF"):
+        probe_tools = ("inspect_artifact", "inspect_binary_layout", "inspect_byte_entropy")
+    else:
+        probe_tools = ("inspect_artifact", "inspect_byte_entropy")
+    print("probe_path:", probe_path)
     tried = 0
-    for tool in ("inspect_artifact", "inspect_binary_layout", "inspect_byte_entropy"):
+    for tool in probe_tools:
         if tool not in available:
             continue
         tried += 1

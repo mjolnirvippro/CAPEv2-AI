@@ -253,22 +253,38 @@ def verify_approval(
 # --- M3: REA execution (staging + MCP client + bounded static tool plan) ---
 
 # Path-only static inspection tools are safe to call automatically in a bounded plan.
-PATH_BASED_TOOLS: tuple[str, ...] = (
+# REA 7.1.0 has format-specific tools (inspect_pe_* / inspect_elf_*; `inspect_binary_layout`
+# is ELF-only and fails with unsupported_target on PE), so tool order depends on the target
+# magic bytes detected after staging.
+PE_PATH_TOOLS: tuple[str, ...] = (
+    "inspect_artifact",
+    "inspect_pe_imports",
+    "inspect_pe_overlay",
+    "inspect_pe_load_config",
+    "inspect_pe_certificates",
+    "inspect_binary_hardening",
+    "inspect_byte_entropy",
+    "inspect_yara_matches",
+)
+ELF_PATH_TOOLS: tuple[str, ...] = (
     "inspect_artifact",
     "inspect_binary_layout",
     "inspect_byte_entropy",
-    "inspect_pe_imports",
-    "inspect_pe_certificates",
-    "inspect_pe_load_config",
-    "inspect_pe_overlay",
-    "inspect_binary_hardening",
-    # NB: REA 7.1.0 does not expose `inspect_file_strings`; the executor plans only tools
-    # that are actually returned by REA list_tools() (and still allowed here).
-    "inspect_yara_matches",
-    "inspect_managed_artifact",
-    "inspect_managed_members",
     "inspect_elf_notes",
     "inspect_elf_dependencies",
+    "inspect_binary_hardening",
+    "inspect_yara_matches",
+)
+GENERIC_PATH_TOOLS: tuple[str, ...] = (
+    "inspect_artifact",
+    "inspect_byte_entropy",
+    "inspect_binary_hardening",
+    "inspect_yara_matches",
+)
+# Union (kept as the public path-based allowlist for proposals/tests; REA 7.1.0 does not
+# expose `inspect_file_strings` anymore).
+PATH_BASED_TOOLS: tuple[str, ...] = tuple(
+    dict.fromkeys((*PE_PATH_TOOLS, *ELF_PATH_TOOLS, *GENERIC_PATH_TOOLS))
 )
 
 MAX_RESULT_SUMMARY_LEN = 3000
@@ -289,14 +305,50 @@ class ReaExecutionError(RuntimeError):
         self.retryable = retryable
 
 
-def select_tools(proposal: ReaProposal, available_tools: list[str], max_calls: int | None = None) -> list[str]:
+def detect_target_format(path: Path) -> str:
+    """Detect target format from magic bytes (pe / elf / macho / unknown)."""
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(4)
+    except OSError:
+        return "unknown"
+    if head.startswith(b"MZ"):
+        return "pe"
+    if head.startswith(b"\x7fELF"):
+        return "elf"
+    if head in {
+        b"\xfe\xed\xfa\xce",
+        b"\xce\xfa\xed\xfe",
+        b"\xfe\xed\xfa\xcf",
+        b"\xcf\xfa\xed\xfe",
+        b"\xca\xfe\xba\xbe",
+    }:
+        return "macho"
+    return "unknown"
+
+
+def _tools_for_format(target_format: str) -> tuple[str, ...]:
+    if target_format == "pe":
+        return PE_PATH_TOOLS
+    if target_format == "elf":
+        return ELF_PATH_TOOLS
+    return GENERIC_PATH_TOOLS
+
+
+def select_tools(
+    proposal: ReaProposal,
+    available_tools: list[str],
+    max_calls: int | None = None,
+    target_format: str = "unknown",
+) -> list[str]:
     """Pick bounded, path-based static tools from proposal ∩ allowlist ∩ available."""
     allowed = {tool for tool in proposal.allowed_tools if is_tool_allowed(tool)}
     available = {str(tool) for tool in available_tools}
+    ordered = _tools_for_format(target_format)
     limit = proposal.max_tool_calls if max_calls is None else min(proposal.max_tool_calls, max_calls)
-    limit = max(0, min(limit, len(PATH_BASED_TOOLS)))
+    limit = max(0, min(limit, len(ordered)))
     selected: list[str] = []
-    for tool in PATH_BASED_TOOLS:
+    for tool in ordered:
         if tool in allowed and tool in available:
             selected.append(tool)
             if len(selected) >= limit:
@@ -468,7 +520,13 @@ def execute_rea_plan(
             raise
         except Exception as exc:
             raise ReaMcpError("REA_UNAVAILABLE", f"REA MCP unavailable: {exc}") from exc
-        tools = select_tools(proposal, available, max_calls=settings.rea_max_tool_calls)
+        target_format = detect_target_format(staged)
+        tools = select_tools(
+            proposal,
+            available,
+            max_calls=settings.rea_max_tool_calls,
+            target_format=target_format,
+        )
         if not tools:
             raise ReaExecutionError("NO_ALLOWED_TOOLS", "no allowlisted static REA tools are available for this proposal")
 
@@ -476,16 +534,23 @@ def execute_rea_plan(
         raw_dir.mkdir(parents=True, exist_ok=True)
         deadline = time.monotonic() + min(proposal.timeout_seconds, settings.rea_timeout_seconds)
         tool_calls: list[dict[str, Any]] = []
+        tool_warnings: list[str] = []
         for idx, tool in enumerate(tools):
             if time.monotonic() > deadline:
                 raise ReaExecutionError("REA_TIMEOUT", f"REA timeout after {idx} tool call(s)", retryable=True)
             started = time.monotonic()
             try:
                 result = client.call_tool(tool, {"path": str(staged)})
-            except ReaMcpError:
-                raise
+            except ReaMcpError as exc:
+                if exc.code in {"REA_UNAVAILABLE", "REA_MCP_DEPENDENCY_MISSING", "REA_EVENT_LOOP"}:
+                    raise
+                # Tool-specific failure (unsupported target, missing provider, tool error):
+                # keep the plan going with the next static tool instead of aborting everything.
+                tool_warnings.append(f"REA tool {tool} skipped: {exc}")
+                continue
             except Exception as exc:
-                raise ReaMcpError("REA_TOOL_ERROR", f"REA tool {tool} failed: {exc}") from exc
+                tool_warnings.append(f"REA tool {tool} skipped: {exc.__class__.__name__}: {exc}")
+                continue
             duration_ms = int((time.monotonic() - started) * 1000)
             evidence_ref = f"rea:{idx}:{tool}"
             summary = _summarize_result(result)
@@ -504,16 +569,21 @@ def execute_rea_plan(
                     "evidence_refs": [evidence_ref],
                 }
             )
+        if not tool_calls:
+            detail = "; ".join(tool_warnings)[:1000] if tool_warnings else "no tool produced a result"
+            raise ReaExecutionError("REA_TOOL_ERROR", f"all planned REA tools failed: {detail}")
         findings = [f"{call['tool']}: {call['result_summary'][:200]}" for call in tool_calls]
         return {
             "status": "done",
             "tool_calls": tool_calls,
             "findings": findings,
+            "warnings": tool_warnings,
             "provenance": {
                 "rea_mcp_url": settings.rea_mcp_url,
                 "staged_path": str(staged),
                 "staging_sha256": target.sha256,
                 "target": target.model_dump(mode="json"),
+                "target_format": target_format,
             },
         }
     finally:

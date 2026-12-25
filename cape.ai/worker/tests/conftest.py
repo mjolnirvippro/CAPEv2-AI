@@ -308,7 +308,13 @@ class FakeReaClient:
         self.tools = list(
             tools
             if tools is not None
-            else ["inspect_artifact", "inspect_binary_layout", "inspect_pe_imports", "inspect_file_strings"]
+            else [
+                "inspect_artifact",
+                "inspect_pe_imports",
+                "inspect_pe_overlay",
+                "inspect_binary_layout",
+                "inspect_file_strings",
+            ]
         )
         self.results = results or {}
         self.list_error = list_error
