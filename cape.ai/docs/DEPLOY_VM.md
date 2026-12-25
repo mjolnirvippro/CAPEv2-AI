@@ -388,6 +388,13 @@ rea --version
 sudo mkdir -p /var/lib/rea /etc/rea /srv/rea/cases
 # Inbox phải cho worker (user cape-ai, group cape) ghi staging; REA đọc file read-only.
 sudo chown root:cape /srv/rea/cases && sudo chmod 2775 /srv/rea/cases
+
+# Provider pwntools cho REA (inspect_binary_layout cần; REA không tự cài package)
+# Yêu cầu: pwntools 4.15.0, pyelftools 0.33, Unicorn 2.1.2.
+sudo apt-get install -y python3-venv
+sudo python3 -m venv /opt/rea-py
+sudo /opt/rea-py/bin/pip install --upgrade pip
+sudo /opt/rea-py/bin/pip install 'pwntools==4.15.0' 'pyelftools==0.33' 'unicorn==2.1.2'
 ```
 
 Tạo `/etc/rea/rea.env` và systemd unit (chạy REA MCP HTTP loopback; cấu hình đã xác nhận trên VM):
@@ -405,6 +412,7 @@ REA_CAPINFOS_COMMAND=/usr/bin/capinfos
 GHIDRA_INSTALL_DIR=/opt/ghidra
 JAVA_HOME=/opt/jdk-25
 REA_GHIDRA_CHECKPOINT_DIR=/var/lib/rea/ghidra-checkpoints
+REA_PWNTOOLS_PYTHON=/opt/rea-py/bin/python
 EOF
 sudo chmod 640 /etc/rea/rea.env
 
@@ -591,6 +599,7 @@ Không tự động đổi firewall vì VM có thể còn dịch vụ khác. Yê
 | `blocked` `TLP_RED_EXTERNAL_BLOCKED` | Đúng policy D-004 (TLP:RED không gửi external); không bypass trên UI/worker. |
 | Approve REA lỗi 409 | Proposal đã đổi/stale hoặc state không còn `awaiting_rea_approval`; reload tab rồi duyệt lại; kiểm tra `analysis.json.rea.proposal.proposal_hash` khớp modal. |
 | `rea.status=unavailable` / `NO_ALLOWED_TOOLS` | Chạy `sudo bash /opt/CAPEv2/cape.ai/scripts/rea_check.sh`; `systemctl status rea-mcp`; `ss -tlnp | grep 8765`; xem `journalctl -u rea-mcp`; kiểm tra `REA_MCP_URL=http://127.0.0.1:8765/mcp`; nếu tool names REA khác allowlist → cập nhật `rea.py` (`PATH_BASED_TOOLS`) + test. Lỗi staging `STAGING_FAILED: Permission denied` → `/srv/rea/cases` chưa cho `cape-ai` ghi: `sudo chown root:cape /srv/rea/cases && sudo chmod 2775 /srv/rea/cases`. |
+| REA tool lỗi `provider_unavailable` (`Set REA_PWNTOOLS_PYTHON ...` / cần pwntools 4.15.0, pyelftools 0.33, Unicorn 2.1.2) | Tạo venv provider và set env: `sudo python3 -m venv /opt/rea-py && sudo /opt/rea-py/bin/pip install 'pwntools==4.15.0' 'pyelftools==0.33' 'unicorn==2.1.2'`; thêm `REA_PWNTOOLS_PYTHON=/opt/rea-py/bin/python` vào `/etc/rea/rea.env`; `sudo systemctl restart rea-mcp`; chạy lại `rea_check.sh`. Kết quả REA lỗi giữa chừng được worker degrade (`rea_failed_kept_pass1`, giữ kết quả pass 1, staging đã dọn). |
 | `rea.status=error` `TARGET_HASH_MISMATCH`/`TARGET_INVALID` | Sample/binary trong analysis dir đã đổi/biến mất sau proposal; chạy lại `AI Analysis` để tạo proposal mới. |
 | Worker restart giữa REA (`WORKER_RESTARTED_REA_PHASE`) | Approval đã consume nên không tự gọi REA lại; bấm chạy lại từ UI (nonce mới). |
 | `cape-ai` bị OOM killer, state kẹt `queued` với report lớn | `journalctl -u cape-ai` có `killed by the OOM killer` / `Failed with result 'oom-kill'`. Report lớn (vd 190MB `report.json`) cần >1G RAM khi parse: kiểm tra `MemoryMax` trong `/etc/systemd/system/cape-ai.service` (repo đặt 4G), `systemctl daemon-reload && systemctl restart cape-ai`; nếu vẫn OOM tăng tiếp (8G) hoặc giảm report/evidence. |

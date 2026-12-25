@@ -41,6 +41,17 @@ rea --version 2>&1 | head -5 || true
 if [ -f /etc/rea/rea.env ]; then
   echo "--- /etc/rea/rea.env ---"
   sed -E 's/(KEY|TOKEN|SECRET|PASSWORD)=.*/\1=***REDACTED***/I' /etc/rea/rea.env
+  PWN_PY="$(grep -E '^REA_PWNTOOLS_PYTHON=' /etc/rea/rea.env | tail -1 | cut -d= -f2-)"
+  if [ -n "$PWN_PY" ]; then
+    echo "REA_PWNTOOLS_PYTHON=$PWN_PY"
+    if [ -x "$PWN_PY" ]; then
+      "$PWN_PY" -c 'import pwn, elftools, unicorn; print("pwntools", pwn.__version__ if hasattr(pwn,"__version__") else "ok"); import importlib.metadata as m; print("versions:", m.version("pwntools"), m.version("pyelftools"), m.version("unicorn"))' 2>&1 || true
+    else
+      echo "REA_PWNTOOLS_PYTHON is NOT executable"
+    fi
+  else
+    echo "REA_PWNTOOLS_PYTHON is NOT set (inspect_binary_layout/etc will fail with provider_unavailable)"
+  fi
 fi
 ls -ld /opt/ghidra /opt/ghidra/* /opt/jdk-25 /var/lib/rea /srv/rea /srv/rea/cases 2>&1 | head -30
 id rea 2>&1 || true
@@ -120,9 +131,11 @@ async def main():
     if not probe_path:
         print("CALL_SKIPPED: no harmless probe file found")
         return
-    for tool in ("inspect_artifact", "inspect_binary_layout", "inspect_file_strings"):
+    tried = 0
+    for tool in ("inspect_artifact", "inspect_binary_layout", "inspect_byte_entropy"):
         if tool not in available:
             continue
+        tried += 1
         try:
             async with Client(s.rea_mcp_url, timeout=180) as c:
                 res = await c.call_tool(tool, {"path": probe_path})
@@ -131,11 +144,11 @@ async def main():
                 data = getattr(res, "data", None)
             if data is None:
                 data = res
-            print("CALL_OK", tool, "path=" + probe_path, "->", str(data)[:300])
-            return
+            print("CALL_OK", tool, "path=" + probe_path, "->", str(data)[:200])
         except Exception as exc:
-            print("CALL_ERROR", tool, ":", repr(exc))
-    print("CALL_SKIPPED: none of the probed tools are available")
+            print("CALL_ERROR", tool, ":", repr(exc)[:500])
+    if tried == 0:
+        print("CALL_SKIPPED: none of the probed tools are available")
 
 
 asyncio.run(main())
