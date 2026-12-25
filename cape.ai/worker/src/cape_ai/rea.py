@@ -262,7 +262,8 @@ PATH_BASED_TOOLS: tuple[str, ...] = (
     "inspect_pe_load_config",
     "inspect_pe_overlay",
     "inspect_binary_hardening",
-    "inspect_file_strings",
+    # NB: REA 7.1.0 does not expose `inspect_file_strings`; the executor plans only tools
+    # that are actually returned by REA list_tools() (and still allowed here).
     "inspect_yara_matches",
     "inspect_managed_artifact",
     "inspect_managed_members",

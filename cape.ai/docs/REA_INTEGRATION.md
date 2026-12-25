@@ -6,9 +6,9 @@ REA = **Reverse Engineer Anything** (morluto/rea): lớp static reverse engineer
 
 ## 1. Deployment facts (theo session deploy trước)
 
-- Container/systemd trên cùng VM, dữ liệu làm việc `/var/lib/rea/`, Ghidra ở `/opt/ghidra`, JDK 25 ở `/opt/jdk-25`.
-- MCP HTTP listener bind loopback: `http://127.0.0.1:8765/mcp` (`rea mcp --http --host 127.0.0.1 --port 8765`; systemd `rea-mcp.service`, env `/etc/rea/rea.env`).
-- Sample inbox read-only: `/srv/rea/cases/` (mỗi case/subdir do worker staging).
+- Container/systemd trên cùng VM, dữ liệu làm việc `/var/lib/rea/`, Ghidra ở `/opt/ghidra` (→ `/opt/ghidra_12.2_PUBLIC`), JDK 25 ở `/opt/jdk-25`.
+- REA 7.1.0 cài global (`/usr/bin/rea`, npm `rea-agents`); MCP HTTP listener bind loopback: `http://127.0.0.1:8765/mcp` (`ExecStart=/usr/bin/rea mcp --http`, host/port lấy từ `MCP_HOST`/`MCP_PORT` trong `/etc/rea/rea.env`; systemd `rea-mcp.service` chạy dưới root). 118 tool, gồm 13 tool path-based static khớp `PATH_BASED_TOOLS`.
+- Sample inbox: `/srv/rea/cases/` owned `root:cape` mode `2775` — worker (`cape-ai` group `cape`) ghi staging, chmod `444`, REA chỉ đọc.
 - Vì worker chạy cùng VM, **không cần SSH tunnel `-L 8765`** nữa. Worker dùng MCP client gọi `REA_MCP_URL=http://127.0.0.1:8765/mcp` (streamable HTTP).
 
 ## 2. Quy tắc bất biến
@@ -39,7 +39,7 @@ REA = **Reverse Engineer Anything** (morluto/rea): lớp static reverse engineer
    - Copy file (không hardlink/mount; giới hạn size); verify sha256 sau copy; ghi `rea.provenance.staged_path`, `staging_sha256`.
 4. `state=running_rea`: worker gọi REA MCP (static-only) theo kế hoạch đã duyệt:
    - Mỗi tool call: kiểm tra tool ∈ allowlist ∩ `proposal.allowed_tools`; args chỉ từ plan/orchestrator (không tự do từ model); giới hạn `REA_MAX_TOOL_CALLS`; timeout tổng `REA_TIMEOUT_SECONDS`; concurrency 1 (không có 2 job REA cùng lúc).
-   - **M3 executor hiện gọi bounded các tool path-based static** (`PATH_BASED_TOOLS` trong `rea.py`: `inspect_artifact`, `inspect_binary_layout`, `inspect_byte_entropy`, `inspect_pe_imports`, `inspect_file_strings`, `inspect_yara_matches`, ... với `{"path": <staged>}`), tối đa `min(proposal.max_tool_calls, REA_MAX_TOOL_CALLS)` tool. Các tool cần tham số sâu hơn (`analyze_function`, `decompile_function`, `list_functions`, `search_strings`...) có trong allowlist/proposal nhưng chưa được tự động lập kế hoạch — sẽ bổ sung khi chốt schema args thực tế của REA trên VM.
+   - **M3 executor hiện gọi bounded các tool path-based static** (`PATH_BASED_TOOLS` trong `rea.py`: `inspect_artifact`, `inspect_binary_layout`, `inspect_byte_entropy`, `inspect_pe_imports`, `inspect_pe_certificates`, `inspect_pe_load_config`, `inspect_pe_overlay`, `inspect_binary_hardening`, `inspect_yara_matches`, `inspect_managed_artifact`, `inspect_managed_members`, `inspect_elf_notes`, `inspect_elf_dependencies` với `{"path": <staged>}`), tối đa `min(proposal.max_tool_calls, REA_MAX_TOOL_CALLS)` tool. Lưu ý REA 7.1.0 không còn `inspect_file_strings` (các tool khác trong `DEFAULT_ALLOWED_TOOLS` như `analyze_function`/`decompile_function`... chưa có schema args thống nhất nên chưa đưa vào plan tự động).
    - Lưu từng call vào `analysis.json.rea.tool_calls` (tool, args_summary, duration_ms, result_summary, evidence_refs) và raw output giới hạn vào `ai/rea_raw/` (nếu cần debug, quyền 0640 group cape).
    - Evidence refs dạng `rea:<call_idx>:<tool>`.
    - Staging được **xoá sau khi job kết thúc** (kể cả lỗi) bởi `cleanup_staged`; `provenance.staged_path` vẫn được ghi lại để audit.

@@ -19,7 +19,7 @@ fi
 echo
 echo "== 2. REA service / process / port =="
 systemctl list-unit-files --no-pager 2>/dev/null | grep -i rea || echo "(no rea* unit file)"
-for u in rea-mcp rea-mcp.service rea rea.service; do
+for u in rea-mcp.service rea.service; do
   if systemctl cat "$u" >/dev/null 2>&1; then
     echo "--- systemctl cat $u ---"
     systemctl cat "$u" --no-pager 2>/dev/null | sed -n '1,80p'
@@ -57,10 +57,15 @@ if [ -d "$INBOX" ]; then
   if sudo -u cape-ai sh -c "printf ok > '$probe'" 2>/tmp/rea_probe.err; then
     echo "cape-ai can WRITE inbox: OK"
     chmod 444 "$probe" 2>/dev/null || true
-    if sudo -u rea sh -c "cat '$probe'" >/dev/null 2>&1; then
-      echo "rea can READ staged file: OK"
+    if id rea >/dev/null 2>&1; then
+      if sudo -u rea sh -c "cat '$probe'" >/dev/null 2>&1; then
+        echo "rea can READ staged file: OK"
+      else
+        echo "rea CANNOT read staged file"
+      fi
     else
-      echo "rea CANNOT read staged file"
+      REA_USER="$(ps -o user= -p "$(pgrep -f 'rea mcp' | head -1)" 2>/dev/null | tr -d ' ' || true)"
+      echo "no 'rea' system user; REA service runs as: ${REA_USER:-unknown} (reads staged file if root/readable)"
     fi
     rm -f "$probe"
   else

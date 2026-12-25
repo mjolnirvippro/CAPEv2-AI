@@ -381,49 +381,57 @@ sudo mkdir -p /opt/jdk-25 /opt/ghidra
 #   sudo ln -sfn /opt/ghidra/ghidra_* /opt/ghidra/current   # hoặc đặt GHIDRA_INSTALL_DIR đúng thư mục ghidra_...
 export JAVA_HOME=/opt/jdk-25
 
-# Cài REA global + tạo user/dir/inbox
+# Cài REA global + thư mục làm việc/inbox
+# (bản đã deploy trên VM: rea 7.1.0, /usr/bin/rea, service chạy root; không cần user `rea`)
 sudo npm install --global rea-agents
 rea --version
-sudo groupadd -f rea
-sudo useradd --system --home /var/lib/rea --shell /usr/sbin/nologin --gid rea rea 2>/dev/null || true
 sudo mkdir -p /var/lib/rea /etc/rea /srv/rea/cases
-sudo chown -R rea:rea /var/lib/rea /etc/rea
-sudo chown -R root:rea /srv/rea/cases && sudo chmod 2775 /srv/rea/cases
+# Inbox phải cho worker (user cape-ai, group cape) ghi staging; REA đọc file read-only.
+sudo chown root:cape /srv/rea/cases && sudo chmod 2775 /srv/rea/cases
 ```
 
-Tạo `/etc/rea/rea.env` và systemd unit (chạy REA MCP HTTP loopback; xác nhận flag bằng `rea mcp --help`):
+Tạo `/etc/rea/rea.env` và systemd unit (chạy REA MCP HTTP loopback; cấu hình đã xác nhận trên VM):
 
 ```bash
 sudo tee /etc/rea/rea.env >/dev/null <<'EOF'
-HOME=/var/lib/rea
-GHIDRA_INSTALL_DIR=/opt/ghidra
-JAVA_HOME=/opt/jdk-25
+REA_MCP_TOOL_FAMILIES=session,artifact,managed,native,pcap
 MCP_HOST=127.0.0.1
 MCP_PORT=8765
+HOME=/var/lib/rea
+PATH=/opt/jdk-25/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+REA_YARA_COMMAND=/usr/bin/yara
+REA_TSHARK_COMMAND=/usr/bin/tshark
+REA_CAPINFOS_COMMAND=/usr/bin/capinfos
+GHIDRA_INSTALL_DIR=/opt/ghidra
+JAVA_HOME=/opt/jdk-25
+REA_GHIDRA_CHECKPOINT_DIR=/var/lib/rea/ghidra-checkpoints
 EOF
-sudo chown root:rea /etc/rea/rea.env && sudo chmod 640 /etc/rea/rea.env
+sudo chmod 640 /etc/rea/rea.env
 
 sudo tee /etc/systemd/system/rea-mcp.service >/dev/null <<'EOF'
 [Unit]
-Description=REA MCP server (static reverse engineering, loopback HTTP)
+Description=REA MCP server (streamable HTTP)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=rea
-Group=rea
-SupplementaryGroups=cape
 WorkingDirectory=/var/lib/rea
 EnvironmentFile=/etc/rea/rea.env
-# Nếu version REA của bạn không dùng --http/--port, xem `rea mcp --help` và chỉnh ExecStart
-# nhưng giữ endpoint streamable HTTP tại http://127.0.0.1:8765/mcp
-ExecStart=/usr/bin/rea mcp --http --host 127.0.0.1 --port 8765
+# Host/port lấy từ MCP_HOST/MCP_PORT trong rea.env (mặc định 127.0.0.1:8765)
+ExecStart=/usr/bin/rea mcp --http
 Restart=on-failure
 RestartSec=5
-MemoryMax=4G
-NoNewPrivileges=yes
-PrivateTmp=yes
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rea
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
@@ -434,17 +442,15 @@ sudo systemctl status rea-mcp.service --no-pager
 ss -tlnp | grep 8765
 ```
 
-Kiểm tra nhanh và ghi lại danh sách tool REA (worker chỉ gọi tool nằm trong allowlist static-only của `rea.py`):
+Kiểm tra tích hợp worker ↔ REA (sau §7): script kiểm tra service, port, quyền `/srv/rea/cases` (cape-ai ghi được), MCP `list_tools` và gọi thử tool static lành tính:
 
 ```bash
-sudo -u rea bash -lc 'rea mcp doctor --json' || true
-# (nếu có Python + fastmcp trên host/worker venv, có thể dùng worker sau khi cài ở §7 để test list_tools)
-# hoặc kiểm tra HTTP MCP bằng curl (tùy version):
-curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/mcp || true
+sudo bash /opt/CAPEv2/cape.ai/scripts/rea_check.sh
 ```
 
-- Nếu `rea mcp --http` không được hỗ trợ ở bản REA mới: xem `rea mcp --help` / tài liệu `https://rea.tools` để bật streamable HTTP transport tương đương ở `127.0.0.1:8765`, rồi cập nhật `ExecStart` và `REA_MCP_URL` cho khớp.
-- Nếu Gradle/Ghidra cần RAM lớn: giảm `MemoryMax` hoặc tăng theo RAM VM; lưu ý guest Windows cũng dùng 8GB.
+- REA 7.1.0 trả 118 tool; danh sách path-based khớp allowlist: `inspect_artifact`, `inspect_binary_layout`, `inspect_byte_entropy`, `inspect_pe_imports`, `inspect_pe_certificates`, `inspect_pe_load_config`, `inspect_pe_overlay`, `inspect_binary_hardening`, `inspect_yara_matches`, `inspect_managed_artifact`, `inspect_managed_members`, `inspect_elf_notes`, `inspect_elf_dependencies` (`inspect_file_strings` không còn trong REA 7.1.0 → đã bỏ khỏi plan).
+- Nếu `rea mcp --http` không được hỗ trợ ở bản REA khác: xem `rea mcp --help` / tài liệu `https://rea.tools`, giữ endpoint streamable HTTP tại `http://127.0.0.1:8765/mcp` cho khớp `REA_MCP_URL`.
+- Nếu Gradle/Ghidra cần RAM lớn: chỉnh `MemoryMax` (unit trên đã bỏ giới hạn mặc định; thêm lại nếu cần) theo RAM VM; lưu ý guest Windows cũng dùng 8GB.
 
 ## 6. Cấu hình `.env` cho cape.ai
 
@@ -584,7 +590,7 @@ Không tự động đổi firewall vì VM có thể còn dịch vụ khác. Yê
 | `LLM_INVALID_OUTPUT` | Model trả JSON sai schema/không theo JSON mode; thử lại hoặc đổi model; xem `journalctl -u cape-ai`. Nếu message có `finish_reason=length` / `content is empty`: model reasoning hết `max_tokens` trước khi trả đáp án → tăng `LLM_MAX_OUTPUT_TOKENS` (vd 16384/32768), giảm `AI_MAX_EVIDENCE_TOKENS` (vd 12000–16000), tăng `LLM_TIMEOUT_SECONDS=300`; nếu gateway hỗ trợ có thể thử `LLM_REASONING_EFFORT=low`. |
 | `blocked` `TLP_RED_EXTERNAL_BLOCKED` | Đúng policy D-004 (TLP:RED không gửi external); không bypass trên UI/worker. |
 | Approve REA lỗi 409 | Proposal đã đổi/stale hoặc state không còn `awaiting_rea_approval`; reload tab rồi duyệt lại; kiểm tra `analysis.json.rea.proposal.proposal_hash` khớp modal. |
-| `rea.status=unavailable` / `NO_ALLOWED_TOOLS` | `systemctl status rea-mcp`; `ss -tlnp | grep 8765`; xem `journalctl -u rea-mcp`; kiểm tra `REA_MCP_URL=http://127.0.0.1:8765/mcp`; nếu tool names REA khác allowlist → chạy `list_tools` và cập nhật `rea.py` + test. |
+| `rea.status=unavailable` / `NO_ALLOWED_TOOLS` | Chạy `sudo bash /opt/CAPEv2/cape.ai/scripts/rea_check.sh`; `systemctl status rea-mcp`; `ss -tlnp | grep 8765`; xem `journalctl -u rea-mcp`; kiểm tra `REA_MCP_URL=http://127.0.0.1:8765/mcp`; nếu tool names REA khác allowlist → cập nhật `rea.py` (`PATH_BASED_TOOLS`) + test. Lỗi staging `STAGING_FAILED: Permission denied` → `/srv/rea/cases` chưa cho `cape-ai` ghi: `sudo chown root:cape /srv/rea/cases && sudo chmod 2775 /srv/rea/cases`. |
 | `rea.status=error` `TARGET_HASH_MISMATCH`/`TARGET_INVALID` | Sample/binary trong analysis dir đã đổi/biến mất sau proposal; chạy lại `AI Analysis` để tạo proposal mới. |
 | Worker restart giữa REA (`WORKER_RESTARTED_REA_PHASE`) | Approval đã consume nên không tự gọi REA lại; bấm chạy lại từ UI (nonce mới). |
 | `cape-ai` bị OOM killer, state kẹt `queued` với report lớn | `journalctl -u cape-ai` có `killed by the OOM killer` / `Failed with result 'oom-kill'`. Report lớn (vd 190MB `report.json`) cần >1G RAM khi parse: kiểm tra `MemoryMax` trong `/etc/systemd/system/cape-ai.service` (repo đặt 4G), `systemctl daemon-reload && systemctl restart cape-ai`; nếu vẫn OOM tăng tiếp (8G) hoặc giảm report/evidence. |
